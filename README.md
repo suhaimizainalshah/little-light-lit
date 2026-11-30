@@ -11,6 +11,7 @@
 | **Design** | `design.html` | Posts, posters, thumbnails, cards and other layouts |
 | **Video** | `video.html` | Edit videos and slideshows |
 | **Screen & GIF** | `gif.html` | Record your screen with your voice, and turn recordings or any video into GIFs |
+| **Photos to PDF** | `pdf.html` | Turn photos into one PDF: reorder, rotate, and choose A4, US Letter or pages the shape of each photo |
 | **Audio** | `audio.html` | Record, edit and clean up sound |
 | **Animate** | `animate.html` | Whiteboard and cartoon explainer videos |
 | **Lessons** | `lesson.html` | Interactive video lessons with questions, like Edpuzzle |
@@ -97,6 +98,14 @@ Record a **tab**, a **window** or your **whole screen**, with sound from the scr
   GIFs cannot hold sound, so your voice stays in the video.
 - Screen recording needs a computer: phone browsers don't allow it. On a phone, use your phone's own screen recorder, then **Video to GIF**.
 - Everything happens in your browser. Uses gifenc by Matt DesLauriers (MIT licence, `vendor/gifenc/LICENSE.md`), shared with Lassolve.
+
+## Photos to PDF
+Open `pdf.html`, or **PDF** in the menu.
+- **Add photos** by choosing or dropping them (JPG, PNG, WebP or GIF), as many as you like. Phone photos stand the right way up.
+- **Put them in order** by dragging, or with the ← and → buttons; **rotate** any that are sideways (↻); **remove** one with ✕.
+- **Page size:** *fit each photo* (each page the shape of its photo), **A4** or **US Letter**. On paper, choose the orientation (automatic turns a page landscape for a wide photo), the margins (none, 1 cm or 2 cm), and whether the photo is shown whole or fills the page.
+- **File size:** small, standard or high quality.
+- **Private:** the PDF is written in your browser by a small built-in writer, with no outside library; nothing is uploaded.
 
 ## Audio
 - **Open or record:** any audio file, a video’s sound, or the microphone.
@@ -260,3 +269,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 
 ## Licence
 This repository does not yet include a licence file, so by default all rights are reserved. To let others reuse the code, add a `LICENSE` file (for example the MIT licence), bearing in mind the AGPL library above. The bundled third-party libraries keep their own licences, listed above.
+
+
+## Tests
+`pip install playwright pillow && python -m playwright install chromium && python tests/test_photos_to_pdf.py`: Photos to PDF with reordering, rotation, A4 and fit-to-photo pages, page order, phone fit and accessibility.

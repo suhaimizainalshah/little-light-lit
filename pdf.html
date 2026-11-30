@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>/* one-time move of settings and drafts saved under the old name (Booth) */try{for(let i=localStorage.length;i--;){const k=localStorage.key(i);if(k&&/^booth/.test(k)){const n=k.replace(/^booth/,"littlelightlit");if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)}}}catch(e){}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Light Lit Photos to PDF: turn photos into one PDF, in your browser</title>
+<meta name="description" content="Turn photos into one PDF: put them in order, rotate them, and choose A4, US Letter or pages the shape of each photo. Free, in your browser: nothing is uploaded.">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/littlelightlit.css">
+<style>
+.sg{display:flex;flex-direction:column;height:100%}
+.sg main{flex:1;overflow:auto;padding:28px 16px 48px}
+.card{width:min(760px,100%);margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:26px;display:grid;gap:18px;box-shadow:0 24px 60px -40px rgba(0,0,0,.4)}
+.card h1{margin:0;font-size:1.45rem;letter-spacing:-.02em}
+.muted{color:var(--muted);margin:0;font-size:.9rem}.small{font-size:.85rem}
+[hidden]{display:none!important}
+.lbl{display:block;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:6px}
+.drop{display:grid;justify-items:center;gap:6px;padding:28px 16px;border:2px dashed var(--line);border-radius:18px;text-align:center;cursor:pointer;background:var(--soft)}
+.drop svg{width:32px;height:32px;color:var(--accent)}.drop span{color:var(--muted);font-size:.88rem}
+.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop:focus-within{outline:3px solid var(--accent);outline-offset:3px}
+.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(118px,100%),1fr));gap:10px}
+.ph{background:var(--soft);border:1.5px solid var(--line);border-radius:14px;padding:8px;display:grid;gap:6px;min-width:0}
+.ph.drag{opacity:.45}.ph.target{border-color:var(--accent)}
+.ph .pic{position:relative;aspect-ratio:3/4;display:grid;place-items:center;background:var(--panel);border-radius:10px;overflow:hidden}
+.ph img{max-width:100%;max-height:100%;transition:transform .2s}
+.ph .n{position:absolute;left:6px;top:6px;background:var(--ink);color:var(--panel);font-size:.75rem;font-weight:800;border-radius:999px;padding:1px 8px}
+.ph .acts{display:flex;gap:4px;justify-content:center}
+.ph button{flex:1;min-width:0;min-height:36px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:inherit;font:inherit;font-size:.95rem;cursor:pointer}
+.ph button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ph .nm{font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+select,input[type=text]{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit}
+.go{min-height:52px;border:0;border-radius:16px;background:var(--accent-hover);color:var(--on-accent);font:inherit;font-weight:800;font-size:1rem;cursor:pointer}
+.go:disabled{opacity:.5;cursor:not-allowed}.go:hover:not(:disabled){filter:brightness(.92)}
+.ctrls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.err{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#d9573f 12%,var(--panel));border:1px solid #d9573f;font-size:.9rem}
+@media (prefers-reduced-motion:reduce){.ph img{transition:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to Photos to PDF</a>
+<div class="sg">
+  <header class="top">
+    <a class="brand" href="./" aria-label="Little Light Lit home"><img src="assets/logo.png" alt="" width="28" height="28"><span>Little Light Lit</span></a>
+    <nav class="modes" aria-label="Studios"><a href="./">Photo</a><a href="./#batch" class="m-hide">Many photos</a><a href="photobooth.html">Photo booth</a><a href="design.html">Design</a><a href="video.html">Video</a><a href="gif.html">Screen &amp; GIF</a><a href="pdf.html" aria-current="page">PDF</a><a href="audio.html">Audio</a><a href="animate.html">Animate</a><a href="lesson.html">Lessons</a><a href="course.html">Course</a><a href="motion.html">Motion</a><a href="present.html">Present</a><a href="360.html">360°</a><a href="3d.html">3D</a></nav>
+    <span class="spacer"></span>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="card">
+      <div><h1>Photos to PDF</h1><p class="muted">Turn photos into one PDF: put them in order, rotate any that are sideways, and choose the page size. Everything happens in your browser; nothing is uploaded.</p></div>
+      <label class="drop" id="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg>
+        <strong>Choose photos, or drop them here</strong><span>JPG, PNG, WebP or GIF. Add as many as you like; you can add more later.</span><input type="file" id="file" accept="image/*" multiple></label>
+      <section id="work" hidden style="display:grid;gap:16px">
+        <div class="ctrls"><strong id="count">0 photos</strong><span class="muted small">Drag to reorder, or use the arrows.</span></div>
+        <ol class="grid" id="grid" aria-label="Pages, in order"></ol>
+        <div class="opts">
+          <div><label class="lbl" for="size">Page size</label><select id="size"><option value="fit">Fit each photo</option><option value="a4">A4</option><option value="letter">US Letter</option></select></div>
+          <div><label class="lbl" for="orient">Orientation</label><select id="orient"><option value="auto">Automatic</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+          <div><label class="lbl" for="margin">Margins</label><select id="margin"><option value="0">None</option><option value="28.35" selected>Small (1 cm)</option><option value="56.7">Medium (2 cm)</option></select></div>
+          <div><label class="lbl" for="fill">Photo on the page</label><select id="fill"><option value="contain">Show all of it</option><option value="cover">Fill the page (trims edges)</option></select></div>
+          <div><label class="lbl" for="quality">File size</label><select id="quality"><option value="1400">Small</option><option value="2000" selected>Standard</option><option value="3000">High quality</option></select></div>
+          <div><label class="lbl" for="name">File name</label><input type="text" id="name" value="photos" autocomplete="off"></div>
+        </div>
+        <p class="muted small" id="sizeNote">With “Fit each photo”, every page is the shape of its photo, and orientation, margins and fill don’t apply.</p>
+        <button class="go" id="make" type="button">Make PDF</button>
+        <div class="bar" id="bar" hidden><i id="fillBar"></i></div>
+        <p class="muted small" id="status" aria-live="polite"></p>
+        <div class="err" id="err" hidden></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="assets/littlelightlit-ux.js"></script>
+<script src="assets/nav.js"></script>
+<script type="module" src="assets/photos-pdf.js"></script>
+</body>
+</html>
