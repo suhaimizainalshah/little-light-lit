@@ -268,7 +268,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 - **Libraries:** `vendor/`.
 
 ## Licence
-This repository does not yet include a licence file, so by default all rights are reserved. To let others reuse the code, add a `LICENSE` file (for example the MIT licence), bearing in mind the AGPL library above. The bundled third-party libraries keep their own licences, listed above.
+This repository is licensed under the MIT licence — see `LICENSE`. The bundled third-party libraries keep their own licences, listed above, and the note about the AGPL library above still applies: while Little Light Lit uses `@imgly/background-removal`, the app as a whole must follow AGPL 3.0 terms.
 
 
 ## Tests
