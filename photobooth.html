@@ -5,7 +5,7 @@
 <script>/* one-time move of settings and drafts saved under the old name (Booth) */try{for(let i=localStorage.length;i--;){const k=localStorage.key(i);if(k&&/^booth/.test(k)){const n=k.replace(/^booth/,"littlelightlit");if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)}}}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Little Light Lit Photo booth: snap a photo strip online</title>
-<meta name="description" content="Take 1 to 5 photos with your camera and get a classic photo booth strip in colour, black and white, greyscale or sepia, on any background. Free, and your photos never leave your device.">
+<meta name="description" content="Take photos with your camera, use your own, or mix both, then reorder and crop them into a classic photo booth strip in colour, black and white, greyscale or sepia, on any background. Free, and your photos never leave your device.">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/littlelightlit.css">
@@ -41,6 +41,18 @@
 .big{width:100%;min-height:48px;font-size:1rem}
 .camerr{max-width:460px;text-align:center;padding:1.2rem}
 @media (max-width:720px){.cam{width:100%;border-radius:14px}.camwrap{padding:10px}.shutter{width:68px;height:68px}}
+.shots{display:grid;gap:.45rem}
+.shot{display:grid;grid-template-columns:auto 1fr;gap:.45rem .55rem;align-items:center;padding:.5rem;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.shot img{width:64px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;background:var(--soft)}
+.shot .meta{display:grid;gap:.1rem}
+.shot .meta b{font-size:.88rem;white-space:nowrap}.shot .meta span{font-size:.78rem;color:var(--muted);white-space:nowrap}
+.shot .acts{grid-column:1/-1;display:flex;gap:.3rem}
+.shot .acts button{flex:1;height:36px;padding:0 .5rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-weight:700;font-size:.82rem}
+.shot .acts button:hover:not(:disabled){background:var(--soft)}
+.shot .acts button:disabled{opacity:.35;cursor:default}
+.shot.editing{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#cropCv{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--stage);touch-action:none;cursor:grab;display:block}
+#cropCv:active{cursor:grabbing}
 @media (prefers-reduced-motion:reduce){.cd.pop,.flash.on{animation:none}}
 </style>
 </head>
@@ -58,7 +70,7 @@
     <main class="stage" id="stage">
       <section class="empty" id="empty">
         <h1>Snap a photo booth strip</h1>
-        <p>Take 1 to 5 photos, then get a classic strip in colour, black and white, greyscale or sepia, on any background. Download it or share it straight to social media.</p>
+        <p>Take photos with your camera, use your own, or mix both, up to 5. Reorder them, choose the crop for each, then get a classic strip in colour, black and white, greyscale or sepia, on any background. Download it or share it straight to social media.</p>
         <div class="row"><button class="btn primary" id="startCam">Start the camera</button><button class="btn" id="usePhotos">Use photos instead</button></div>
         <p class="note">Your camera and photos stay on this device. Nothing is uploaded.</p>
       </section>
@@ -96,13 +108,24 @@ try { Object.assign(S, JSON.parse(localStorage.getItem("littlelightlit-strip-pre
 const savePrefs = () => { try { const { shots, bgImg, ...p } = S; localStorage.setItem("littlelightlit-strip-prefs", JSON.stringify(p)); } catch {} };
 let step = "snap", stream = null, running = false, cancel = false, cams = [];
 const PW = 1200, PH = 900; // each photo is captured at 1200 × 900 (4:3)
+/* Each shot keeps its full source picture, so its crop can be chosen and changed later.
+   kind is "camera" for a capture or "photo" for an uploaded picture; label is the honest
+   source label read from an uploaded file, if it had one. x and y are the crop centre as
+   fractions of the source, z is the zoom (1 shows as much as the 4:3 frame allows). */
+const shotCount = () => S.shots.filter(Boolean).length;
+function cropRect(src, x, y, z) { const a = 4 / 3; let cw = src.width, ch = src.width / a; if (ch > src.height) { ch = src.height; cw = src.height * a; } cw /= z; ch /= z;
+  const cx = Math.min(Math.max(x * src.width, cw / 2), src.width - cw / 2), cy = Math.min(Math.max(y * src.height, ch / 2), src.height - ch / 2);
+  return [cx - cw / 2, cy - ch / 2, cw, ch]; }
+function renderShot(s) { const [sx, sy, sw, sh] = cropRect(s.src, s.x, s.y, s.z), x = s.c.getContext("2d"); x.clearRect(0, 0, PW, PH); x.drawImage(s.src, sx, sy, sw, sh, 0, 0, PW, PH); return s; }
+function makeShot(src, kind, label = null) { const c = document.createElement("canvas"); c.width = PW; c.height = PH; return renderShot({ c, src, kind, label, x: .5, y: .5, z: 1 }); }
+let cropI = null; // index of the shot whose crop is being edited, if any
 
 /* ---------- Sounds (soft, optional) ---------- */
 let ac = null; function beep(f = 880, d = .08, v = .08) { if (!S.sound) return; try { ac ||= new AudioContext(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = v; o.connect(g).connect(ac.destination); const t = ac.currentTime; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.start(t); o.stop(t + d); } catch {} }
 const shutterSound = () => { beep(1500, .05, .12); setTimeout(() => beep(600, .09, .1), 45); };
 
 /* ---------- Camera ---------- */
-async function startCamera() { srcInfo.camera = true; srcInfo.sources = [];
+async function startCamera() {
   stopCamera(); $("#camErr").hidden = true;
   if (!navigator.mediaDevices?.getUserMedia) return camError("This browser can’t use a camera here. Try Chrome, Edge, Safari or Firefox, or use photos instead.");
   try {
@@ -110,7 +133,7 @@ async function startCamera() { srcInfo.camera = true; srcInfo.sources = [];
     $("#vid").srcObject = stream; await $("#vid").play().catch(() => {});
     $("#empty").hidden = true; $("#preview").hidden = true; $("#camView").hidden = false; $("#cam").classList.toggle("mirror", S.mirror && S.facing === "user"); setTimeout(keyPreview, 300);
     try { cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput"); } catch { cams = []; }
-    setStep("snap"); renderTray(); count("strip_camera");
+    setStep("snap"); renderTray(); $("#doneBtn").hidden = !shotCount(); count("strip_camera");
   } catch (e) {
     const n = e?.name || "";
     camError(n === "NotAllowedError" ? "Camera access is blocked. Allow the camera in your browser’s address bar (the camera icon), then try again." : n === "NotFoundError" || n === "OverconstrainedError" ? "No camera was found. Connect one, or use photos instead." : n === "NotReadableError" ? "Your camera is being used by another app. Close it, then try again." : "The camera couldn’t start. Try again, or use photos instead.");
@@ -205,7 +228,7 @@ async function runSequence(onlyIndex = null) {
   const todo = onlyIndex != null ? [onlyIndex] : Array.from({ length: S.n }, (_, i) => i).filter(i => !S.shots[i]);
   for (const i of todo) {
     const ok = await countdown(S.timer, onlyIndex != null ? `Retaking photo ${i + 1}` : `Photo ${i + 1} of ${S.n}`); if (!ok) break;
-    const c = await snapOne(); if (c) { S.shots[i] = c; renderTray(); }
+    const c = await snapOne(); if (c) { S.shots[i] = makeShot(c, "camera"); renderTray(); }
     if (todo.indexOf(i) < todo.length - 1) { $("#badge").textContent = "Get ready…"; await wait(900); }
   }
   running = false; $("#shoot").classList.remove("busy"); $("#shoot").disabled = false; $("#stopBtn").hidden = true; $("#cd").textContent = "";
@@ -215,7 +238,7 @@ async function runSequence(onlyIndex = null) {
   renderPane();
 }
 function renderTray() {
-  const t = $("#tray"); t.innerHTML = Array.from({ length: S.n }, (_, i) => S.shots[i] ? `<div class="slot"><img alt="Photo ${i + 1}" src="${S.shots[i].toDataURL("image/jpeg", .7)}"><button data-retake="${i}" aria-label="Retake photo ${i + 1}">Retake</button></div>` : `<div class="slot ${i === S.shots.filter(Boolean).length ? "next" : ""}">${i + 1}</div>`).join("");
+  const t = $("#tray"); t.innerHTML = Array.from({ length: S.n }, (_, i) => S.shots[i] ? `<div class="slot"><img alt="Photo ${i + 1}" src="${S.shots[i].c.toDataURL("image/jpeg", .7)}"><button data-retake="${i}" aria-label="Retake photo ${i + 1}">Retake</button></div>` : `<div class="slot ${i === S.shots.filter(Boolean).length ? "next" : ""}">${i + 1}</div>`).join("");
 }
 $("#tray").onclick = e => { const b = e.target.closest("[data-retake]"); if (b) runSequence(+b.dataset.retake); };
 $("#shoot").onclick = () => runSequence();
@@ -223,12 +246,20 @@ $("#stopBtn").onclick = () => { cancel = true; };
 $("#doneBtn").onclick = goStyle;
 $("#startCam").onclick = startCamera;
 
-/* ---------- Photos instead of the camera ---------- */
+/* ---------- Your own photos, on their own or mixed with camera shots ---------- */
 $("#usePhotos").onclick = () => $("#photoIn").click();
-$("#photoIn").onchange = async () => { { const fs = [...$("#photoIn").files]; for (const f of fs) { const k = await LightLitSniff(f); if (!LightLitPhotoKinds.has(k)) { toast(LightLitWhyNot(f.name, k)); $("#photoIn").value = ""; return; } } } srcInfo.camera = false; srcInfo.sources = await Promise.all([...$("#photoIn").files].slice(0, 5).map(f => LightLitLabels.readSource(f)));
-  const files = [...$("#photoIn").files].filter(f => f.type.startsWith("image/")).slice(0, 5); $("#photoIn").value = ""; if (!files.length) return;
-  S.n = files.length; S.shots = [];
-  for (const f of files) { const img = await createImageBitmap(f), c = document.createElement("canvas"); c.width = PW; c.height = PH; const x = c.getContext("2d"), a = 4 / 3; let sw = img.width, sh = img.width / a; if (sh > img.height) { sh = img.height; sw = img.height * a; } x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, PW, PH); S.shots.push(c); }
+$("#photoIn").onchange = async () => {
+  const picked = [...$("#photoIn").files]; $("#photoIn").value = ""; if (!picked.length) return;
+  for (const f of picked) { const k = await LightLitSniff(f); if (!LightLitPhotoKinds.has(k)) return toast(LightLitWhyNot(f.name, k)); }
+  const room = 5 - shotCount();
+  if (room <= 0) return toast("Your strip already has 5 photos. Remove one first, in Style.");
+  const files = picked.filter(f => f.type.startsWith("image/")).slice(0, room); if (!files.length) return;
+  const had = shotCount();
+  for (const f of files) { const [img, label] = await Promise.all([createImageBitmap(f), LightLitLabels.readSource(f)]); S.shots.push(makeShot(img, "photo", label)); }
+  S.shots = S.shots.filter(Boolean); // close any empty camera slots, so the order here is the strip order
+  S.n = had ? Math.min(5, Math.max(S.n, S.shots.length)) : files.length;
+  cropI = null;
+  if (picked.length > files.length) toast(`Added ${files.length} photo${files.length > 1 ? "s" : ""}. A strip holds up to 5.`);
   stopCamera(); $("#empty").hidden = true; $("#camErr").hidden = true; goStyle();
 };
 
@@ -250,7 +281,7 @@ function applyLook(src, look) {
 const FONTS = { sans: '700 {s}px "Schibsted Grotesk", system-ui, sans-serif', hand: '700 {s}px "Caveat", cursive', serif: '700 {s}px Georgia, "Times New Roman", serif' };
 function luminance(hex) { const n = parseInt(hex.slice(1), 16); return (.2126 * (n >> 16 & 255) + .7152 * (n >> 8 & 255) + .0722 * (n & 255)) / 255; }
 function stripCanvas() {
-  const shots = S.shots.filter(Boolean), n = shots.length; if (!n) return null;
+  const shots = S.shots.filter(Boolean).map(s => s.c), n = shots.length; if (!n) return null;
   const pad = 64, gap = S.gap, pw = 1080, ph = 810, words = (S.caption || "").trim(), dateTxt = S.date ? new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "", hasText = !!(words || dateTxt);
   const textH = hasText ? (words && dateTxt ? 220 : 150) : 0, layout = n === 1 ? "strip" : S.layout;
   let W, H, cells = [];
@@ -271,12 +302,16 @@ function stripCanvas() {
   return c;
 }
 let drawT = 0; function drawStrip() { cancelAnimationFrame(drawT); drawT = requestAnimationFrame(() => { const c = stripCanvas(), out = $("#out"); if (!c) return; out.width = c.width; out.height = c.height; out.getContext("2d").drawImage(c, 0, 0); $("#dlBtn").disabled = false; }); }
-function goStyle() { if (!S.shots.filter(Boolean).length) return; $("#camView").hidden = true; $("#preview").hidden = false; setStep("style"); drawStrip(); }
+function goStyle() { if (!shotCount()) return; S.shots = S.shots.filter(Boolean); $("#camView").hidden = true; $("#camErr").hidden = true; $("#preview").hidden = false; setStep("style"); drawStrip(); }
 
 /* ---------- Export and share ---------- */
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
-async function blobOf(type = "image/png") { const c = stripCanvas(), b = await new Promise(r => c.toBlob(r, type, .92)); /* honest label: camera strips are a composite of real captures; uploaded pictures keep any AI label */ return LightLitLabels.label(b, { label: LightLitLabels.decide({ mine: srcInfo.camera ? "compositeCapture" : "composite", sources: srcInfo.sources }), sources: srcInfo.sources }); }
-const srcInfo = { camera: true, sources: [] };
+async function blobOf(type = "image/png") { const c = stripCanvas(), b = await new Promise(r => c.toBlob(r, type, .92));
+  /* honest label: a strip of camera captures only is a composite of real captures; uploaded
+     pictures keep any AI label they arrived with, and mixing the two is a composite */
+  const shots = S.shots.filter(Boolean), sources = shots.map(s => s.label).filter(Boolean);
+  const mine = shots.every(s => s.kind === "camera") ? "compositeCapture" : "composite";
+  return LightLitLabels.label(b, { label: LightLitLabels.decide({ mine, sources }), sources }); }
 async function download(type = "image/png") { const b = await blobOf(type), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `photo-strip-${stamp()}.${type === "image/png" ? "png" : "jpg"}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Saved to your downloads"); count("strip_exports"); return b; }
 const canShareFiles = (() => { try { return !!navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"], { type: "image/png" })], "t.png", { type: "image/png" })] }); } catch { return false; } })();
 async function share() { const b = await blobOf("image/jpeg"), f = new File([b], `photo-strip-${stamp()}.jpg`, { type: "image/jpeg" }); try { await navigator.share({ files: [f], title: S.caption || "My photo strip", text: S.caption || "" }); count("strip_shares"); } catch (e) { if (e?.name !== "AbortError") toast("Sharing didn’t work here. Use Download instead."); } }
@@ -288,6 +323,53 @@ $("#dlBtn").onclick = () => download("image/png");
 const chip = (k, v, cur, label) => `<button class="chip" data-${k}="${v}" aria-pressed="${String(cur) === String(v)}">${label}</button>`;
 const SWATCHES = ["#FFFFFF", "#16191D", "#F4EFE6", "#FAD4D8", "#CDEBDD", "#CFE3F7", "#E0412B", "#1F3A5F", "#F6C744"];
 function setStep(s) { step = s; renderPane(); }
+/* ---------- Reorder, crop and remove shots (Style step) ---------- */
+function shotEditor() {
+  const shots = S.shots.filter(Boolean), n = shots.length;
+  const rows = shots.map((s, i) => `<div class="shot${cropI === i ? " editing" : ""}"><img alt="" src="${s.c.toDataURL("image/jpeg", .7)}"><div class="meta"><b>Photo ${i + 1}</b><span>${s.kind === "camera" ? "Camera" : "Your photo"}</span></div><div class="acts">
+    <button data-move="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move photo ${i + 1} earlier">←</button>
+    <button data-move="1" data-i="${i}" ${i === n - 1 ? "disabled" : ""} aria-label="Move photo ${i + 1} later">→</button>
+    <button data-crop="${i}" aria-label="Crop photo ${i + 1}" aria-pressed="${cropI === i}">Crop</button>
+    <button data-del="${i}" aria-label="Remove photo ${i + 1}">✕</button></div></div>`).join("");
+  let h = `<span class="lbl">Your photos (${n} of 5)</span><div class="shots">${rows}</div>
+    <div class="row2"><button class="btn" id="addPhotos" ${n >= 5 ? "disabled" : ""}>Add photos</button><button class="btn" id="addCam" ${n >= 5 ? "disabled" : ""}>Add camera photos</button></div>
+    <p class="note">Mix camera shots and your own photos. Use the arrows to reorder them, and Crop to choose which part of each photo shows.</p>`;
+  if (cropI != null && shots[cropI]) { const s = shots[cropI];
+    h += `<span class="lbl">Crop photo ${cropI + 1}</span><canvas id="cropCv" aria-label="Drag the frame to choose which part of photo ${cropI + 1} shows"></canvas>
+    <div class="field"><label for="cropX">Left to right</label><input type="range" id="cropX" min="0" max="100" step="1" value="${Math.round(s.x * 100)}"></div>
+    <div class="field"><label for="cropY">Up to down</label><input type="range" id="cropY" min="0" max="100" step="1" value="${Math.round(s.y * 100)}"></div>
+    <div class="field"><label for="cropZ">Zoom</label><input type="range" id="cropZ" min="100" max="300" step="5" value="${Math.round(s.z * 100)}"></div>
+    <div class="row2"><button class="btn" id="cropReset">Centre it</button><button class="btn primary" id="cropDone">Done</button></div>
+    <p class="note">Drag the frame on the photo, or use the sliders. Only the framed part shows in your strip.</p>`;
+  }
+  return h;
+}
+function drawCrop() {
+  const cv = $("#cropCv"); if (!cv || cropI == null) return;
+  const s = S.shots[cropI]; if (!s) return;
+  const W = cv.clientWidth || 288, scale = W / s.src.width, H = Math.max(1, Math.round(s.src.height * scale));
+  if (cv.width !== W * 2 || cv.height !== H * 2) { cv.width = W * 2; cv.height = H * 2; cv.style.height = H + "px"; }
+  const x = cv.getContext("2d"); x.setTransform(2, 0, 0, 2, 0, 0);
+  x.clearRect(0, 0, W, H); x.drawImage(s.src, 0, 0, W, H);
+  const [sx, sy, sw, sh] = cropRect(s.src, s.x, s.y, s.z).map(v => v * scale);
+  x.fillStyle = "rgba(10,12,14,.55)";
+  x.fillRect(0, 0, W, sy); x.fillRect(0, sy + sh, W, H - sy - sh); x.fillRect(0, sy, sx, sh); x.fillRect(sx + sw, sy, W - sx - sw, sh);
+  x.strokeStyle = "#fff"; x.lineWidth = 2; x.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+  x.strokeStyle = "rgba(255,255,255,.65)"; x.lineWidth = 1;
+  [1, 2].forEach(i => { x.beginPath(); x.moveTo(sx + sw * i / 3, sy); x.lineTo(sx + sw * i / 3, sy + sh); x.moveTo(sx, sy + sh * i / 3); x.lineTo(sx + sw, sy + sh * i / 3); x.stroke(); });
+}
+function syncCropSliders() { const s = S.shots[cropI]; if (!s) return; const X = $("#cropX"), Y = $("#cropY"), Z = $("#cropZ"); if (X) X.value = Math.round(s.x * 100); if (Y) Y.value = Math.round(s.y * 100); if (Z) Z.value = Math.round(s.z * 100); }
+function refreshShotThumb() { const s = S.shots[cropI], img = $$(".shot img")[cropI]; if (s && img) img.src = s.c.toDataURL("image/jpeg", .7); }
+function wireCrop() {
+  const cv = $("#cropCv"); if (!cv || cropI == null) return; drawCrop();
+  let drag = null;
+  cv.onpointerdown = e => { const s = S.shots[cropI]; if (!s) return; cv.setPointerCapture(e.pointerId); drag = { px: e.clientX, py: e.clientY, x: s.x, y: s.y }; };
+  cv.onpointermove = e => { if (!drag) return; const s = S.shots[cropI], r = cv.getBoundingClientRect(); if (!s || !r.width) return;
+    s.x = Math.min(1, Math.max(0, drag.x + (e.clientX - drag.px) / r.width));
+    s.y = Math.min(1, Math.max(0, drag.y + (e.clientY - drag.py) / r.height));
+    renderShot(s); drawCrop(); drawStrip(); syncCropSliders(); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; refreshShotThumb(); };
+}
 function renderPane() {
   const has = S.shots.filter(Boolean).length > 0, steps = `<nav class="steps" aria-label="Steps"><button data-step="snap" ${step === "snap" ? 'aria-current="step"' : ""}><b>1</b>Snap</button><button data-step="style" ${step === "style" ? 'aria-current="step"' : ""} ${has ? "" : "disabled"}><b>2</b>Style</button><button data-step="share" ${step === "share" ? 'aria-current="step"' : ""} ${has ? "" : "disabled"}><b>3</b>Share</button></nav>`;
   let h = steps;
@@ -301,9 +383,9 @@ function renderPane() {
     ${S.key !== "off" ? `<label class="lbl" for="keyThr">Strength</label><input type="range" id="keyThr" min="0.03" max="0.45" step="0.01" value="${S.keyThr}"><label class="lbl" for="keySoft">Edge softness</label><input type="range" id="keySoft" min="0.01" max="0.3" step="0.01" value="${S.keySoft}"><p class="note">The removed area shows the strip’s background, which you choose in Style. This runs on your device’s graphics chip, with nothing uploaded or downloaded.</p>` : ""}
     ${cams.length > 1 ? `<button class="btn" id="flip">Switch camera</button>` : ""}
     ${stream ? `<button class="btn primary big" id="go" ${running ? "disabled" : ""}>${S.shots.filter(Boolean).length ? "Take the remaining photos" : `Take ${S.n} photo${S.n > 1 ? "s" : ""}`}</button>` : `<button class="btn primary big" id="cam2">Start the camera</button>`}
-    <button class="btn" id="photos2">Use photos instead</button>
-    <p class="note">Press Space to start, and Esc to stop. Retake any photo from the strip of thumbnails.</p>`;
-  if (step === "style") h += `<span class="lbl">Look</span><div class="chips">${chip("look", "color", S.look, "Colour")}${chip("look", "bw", S.look, "Black and white")}${chip("look", "grey", S.look, "Greyscale")}${chip("look", "sepia", S.look, "Sepia")}</div>
+    <button class="btn" id="photos2">${shotCount() ? "Add your own photos" : "Use photos instead"}</button>
+    <p class="note">Press Space to start, and Esc to stop. Retake any photo from the thumbnails. Camera shots and your own photos can be mixed in one strip, then reordered and cropped in Style.</p>`;
+  if (step === "style") h += shotEditor() + `<span class="lbl">Look</span><div class="chips">${chip("look", "color", S.look, "Colour")}${chip("look", "bw", S.look, "Black and white")}${chip("look", "grey", S.look, "Greyscale")}${chip("look", "sepia", S.look, "Sepia")}</div>
     <span class="lbl">Background</span><div class="sw" role="group" aria-label="Background colour">${SWATCHES.map(c => `<button data-bg="${c}" aria-label="Background ${c}" aria-pressed="${!S.bgImg && S.bg === c}" style="background:${c}"></button>`).join("")}<label title="Pick any colour" aria-label="Pick any colour">+<input type="color" id="bgPick" value="${S.bg}"></label></div>
     <div class="row2"><button class="btn" id="bgUp">${S.bgImg ? "Change image" : "Use an image"}</button>${S.bgImg ? `<button class="btn" id="bgClear">Remove image</button>` : ""}</div>
     ${S.shots.filter(Boolean).length > 1 ? `<span class="lbl">Layout</span><div class="chips">${chip("layout", "strip", S.layout, "Strip")}${chip("layout", "row", S.layout, "Row")}${chip("layout", "grid", S.layout, "Grid")}</div>` : ""}
@@ -321,10 +403,14 @@ function renderPane() {
     <p class="note">PNG keeps the best quality; JPG is a smaller file for email and messages. To post from a computer, download the strip, then upload it to the site or app.</p>
     <button class="btn" data-step="style">Back to style</button><button class="btn" id="again2">Take new photos</button>`;
   $("#pane").innerHTML = h;
+  if (cropI != null && step === "style") wireCrop();
 }
 $("#pane").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-  if (d.step) { if (d.step === "snap") { if (!stream) startCamera(); else { $("#preview").hidden = true; $("#camView").hidden = false; renderTray(); } } else goStyle(); return setStep(d.step); }
+  if (d.step) { cropI = null; if (d.step === "snap") { if (!stream) startCamera(); else { $("#preview").hidden = true; $("#camView").hidden = false; renderTray(); } } else goStyle(); return setStep(d.step); }
+  if (d.move) { const i = +d.i, j = i + (+d.move); [S.shots[i], S.shots[j]] = [S.shots[j], S.shots[i]]; if (cropI === i) cropI = j; else if (cropI === j) cropI = i; drawStrip(); return renderPane(); }
+  if (d.crop != null) { cropI = cropI === +d.crop ? null : +d.crop; return renderPane(); }
+  if (d.del != null) { S.shots.splice(+d.del, 1); cropI = null; if (!shotCount()) { $("#dlBtn").disabled = true; return startAgain(); } drawStrip(); return renderPane(); }
   if (d.n) { S.n = +d.n; S.shots.length = Math.min(S.shots.length, S.n); savePrefs(); renderTray(); return renderPane(); }
   if (d.timer) { S.timer = +d.timer; savePrefs(); return renderPane(); }
   if (d.key) { if (d.key !== "off" && !KEY.ok()) { toast("This browser can’t run the background removal (WebGL is off)."); return; } S.key = d.key; savePrefs(); renderPane(); return keyPreview(); }
@@ -333,18 +419,26 @@ $("#pane").addEventListener("click", e => {
   if (d.bg) { S.bg = d.bg; S.bgImg = null; savePrefs(); drawStrip(); return renderPane(); }
   if (d.layout) { S.layout = d.layout; savePrefs(); drawStrip(); return renderPane(); }
   if (d.font) { S.font = d.font; savePrefs(); drawStrip(); return renderPane(); }
-  ({ go: () => runSequence(), cam2: startCamera, photos2: () => $("#photoIn").click(), flip: () => { S.facing = S.facing === "user" ? "environment" : "user"; plate = null; startCamera(); },
+  ({ go: () => runSequence(), cam2: startCamera, photos2: () => $("#photoIn").click(), addPhotos: () => $("#photoIn").click(),
+     addCam: () => { cropI = null; if (shotCount() >= S.n && S.n < 5) { S.n = shotCount() + 1; savePrefs(); } startCamera(); },
+     cropDone: () => { cropI = null; renderPane(); },
+     cropReset: () => { const s = S.shots[cropI]; if (s) { s.x = .5; s.y = .5; s.z = 1; renderShot(s); drawCrop(); drawStrip(); syncCropSliders(); refreshShotThumb(); } },
+     flip: () => { S.facing = S.facing === "user" ? "environment" : "user"; plate = null; startCamera(); },
      plateBtn: capturePlate, bgUp: () => $("#bgIn").click(), bgClear: () => { S.bgImg = null; drawStrip(); renderPane(); },
      shareBtn: share, png: () => download("image/png"), jpg: () => download("image/jpeg"), copy: copyImg, mail: emailIt, again2: startAgain })[b.id]?.();
 });
 $("#pane").addEventListener("input", e => {
   const el = e.target;
-  ({ keyThr: () => { S.keyThr = +el.value; }, keySoft: () => { S.keySoft = +el.value; }, mirror: () => { S.mirror = el.checked; $("#cam").classList.toggle("mirror", S.mirror && S.facing === "user"); }, sound: () => S.sound = el.checked, gap: () => S.gap = +el.value, round: () => S.round = el.checked, cap: () => S.caption = el.value, date: () => S.date = el.checked, bgPick: () => { S.bg = el.value.toUpperCase(); S.bgImg = null; } })[el.id]?.();
+  ({ keyThr: () => { S.keyThr = +el.value; }, keySoft: () => { S.keySoft = +el.value; }, mirror: () => { S.mirror = el.checked; $("#cam").classList.toggle("mirror", S.mirror && S.facing === "user"); }, sound: () => S.sound = el.checked, gap: () => S.gap = +el.value, round: () => S.round = el.checked, cap: () => S.caption = el.value, date: () => S.date = el.checked, bgPick: () => { S.bg = el.value.toUpperCase(); S.bgImg = null; },
+     cropX: () => { const s = S.shots[cropI]; if (s) { s.x = el.value / 100; renderShot(s); drawCrop(); } },
+     cropY: () => { const s = S.shots[cropI]; if (s) { s.y = el.value / 100; renderShot(s); drawCrop(); } },
+     cropZ: () => { const s = S.shots[cropI]; if (s) { s.z = el.value / 100; renderShot(s); drawCrop(); } } })[el.id]?.();
   savePrefs(); if (step !== "snap") drawStrip();
   if (el.id === "bgPick") $$(".sw button").forEach(b => b.setAttribute("aria-pressed", "false"));
 });
+$("#pane").addEventListener("change", e => { if (e.target.id?.startsWith("crop")) refreshShotThumb(); });
 $("#bgIn").onchange = async () => { const f = $("#bgIn").files[0]; $("#bgIn").value = ""; if (!f) return; S.bgImg = await createImageBitmap(f); drawStrip(); renderPane(); toast("Background image added. Text turns white so it stays readable."); };
-function startAgain() { cancel = true; S.shots = []; $("#dlBtn").disabled = true; $("#preview").hidden = true; if (stream) { $("#camView").hidden = false; renderTray(); $("#badge").textContent = ""; $("#doneBtn").hidden = true; setStep("snap"); } else { $("#camView").hidden = true; $("#empty").hidden = false; setStep("snap"); } }
+function startAgain() { cancel = true; cropI = null; S.shots = []; $("#camErr").hidden = true; $("#dlBtn").disabled = true; $("#preview").hidden = true; if (stream) { $("#camView").hidden = false; renderTray(); $("#badge").textContent = ""; $("#doneBtn").hidden = true; setStep("snap"); } else { $("#camView").hidden = true; $("#empty").hidden = false; setStep("snap"); } }
 $("#againBtn").onclick = startAgain;
 
 /* ---------- Keyboard ---------- */
@@ -353,7 +447,7 @@ addEventListener("keydown", e => {
   if (e.key === " " && stream && step === "snap" && !$("#camView").hidden) { e.preventDefault(); if (!running) runSequence(); }
   if (e.key === "Escape" && running) { cancel = true; }
 });
-window.LightLitDrop = { accept: f => f.type.startsWith("image/"), acceptType: t => !t || t.startsWith("image/"), label: () => "Drop up to 5 photos to make a strip", hint: "JPG, PNG, HEIC and more.", reject: "Photos only.", open: async files => { const dt = new DataTransfer(); files.slice(0, 5).forEach(f => dt.items.add(f)); $("#photoIn").files = dt.files; $("#photoIn").dispatchEvent(new Event("change")); }, onReject: () => toast("Drop photos to make a strip.") };
+window.LightLitDrop = { accept: f => f.type.startsWith("image/"), acceptType: t => !t || t.startsWith("image/"), label: () => shotCount() ? "Drop photos to add them to your strip" : "Drop up to 5 photos to make a strip", hint: "JPG, PNG, HEIC and more.", reject: "Photos only.", open: async files => { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); $("#photoIn").files = dt.files; $("#photoIn").dispatchEvent(new Event("change")); }, onReject: () => toast("Drop photos to make a strip.") };
 renderPane();
 </script>
 </body>
