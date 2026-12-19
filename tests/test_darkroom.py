@@ -1,4 +1,6 @@
-"""Darkroom: film looks render differently per stock, strength 0 returns the original,
+"""Darkroom: the preview fills its frame for small, large, portrait and landscape
+photos (regression for the shared-canvas race that left a grey frame), film looks
+render differently per stock, strength 0 returns the original,
 full-size JPEG export, developing a roll of three as a ZIP, GPano panorama metadata
 kept on 2:1 exports (headings carried over, dropped again by the sprocket frame),
 the 360 handoff, phone fit and accessibility.
@@ -257,6 +259,52 @@ with sync_playwright() as pw:
     assert not errs, errs
     print("no console errors: ok")
     ctx.close()
+
+    # Regression: the preview must fill its frame for every photo shape. The
+    # preview and the stock thumbnails share one WebGL canvas; when their
+    # renders interleaved, the thumbnails shrank that canvas to 160x120 while
+    # the preview was suspended, so only a small fragment painted and the rest
+    # of the frame stayed grey. Sample the #view backing store right after
+    # loading (before any stock click re-renders it cleanly): centre and all
+    # four corners must be painted and over 90% of pixels non-transparent.
+    def coverage(q):
+        return q.evaluate("""() => {
+          const c = document.getElementById('view'), x = c.getContext('2d');
+          const w = c.width, h = c.height, d = x.getImageData(0, 0, w, h).data;
+          let opaque = 0;
+          for (let i = 3; i < d.length; i += 4) if (d[i] > 10) opaque++;
+          const pt = (px, py) => d[(py * w + px) * 4 + 3];
+          return { w, h, frac: opaque / (w * h),
+                   points: [pt(w >> 1, h >> 1), pt(4, 4), pt(w - 5, 4), pt(4, h - 5), pt(w - 5, h - 5)] };
+        }""")
+    def check_fills(q, label):
+        cov = coverage(q)
+        assert cov["frac"] > 0.9, f"{label}: preview only {cov['frac']:.1%} painted ({cov})"
+        assert all(a > 200 for a in cov["points"]), f"{label}: centre or a corner is transparent ({cov})"
+        print(f"preview fills its frame ({label}): {cov['frac']:.1%} painted at {cov['w']}x{cov['h']}")
+    shapes = {}
+    for label, (w, h) in {"small 400x300": (400, 300), "large 1434x1388": (1434, 1388),
+                          "portrait 900x1400": (900, 1400), "landscape 1600x900": (1600, 900)}.items():
+        im = Image.new("RGB", (w, h)); dd = ImageDraw.Draw(im)
+        dd.rectangle([0, 0, w, h // 2], fill=(120, 170, 220)); dd.rectangle([0, h // 2, w, h], fill=(90, 150, 90))
+        dd.ellipse([w // 3, h // 3, 2 * w // 3, 2 * h // 3], fill=(220, 120, 60))
+        path = tmp / f"shape-{w}x{h}.jpg"; im.save(path, quality=92); shapes[label] = str(path)
+    c2 = b.new_context(viewport={"width": 1600, "height": 1000}); q = c2.new_page()
+    qerrs = []
+    q.on("pageerror", lambda e: qerrs.append(str(e)))
+    q.on("console", lambda m: qerrs.append(m.text) if m.type == "error" else None)
+    for label, path in shapes.items():
+        q.goto(U); q.set_input_files("#file", [path])
+        q.wait_for_function("window.__darkroom && __darkroom.items.length === 1")
+        q.wait_for_timeout(1500)
+        check_fills(q, label)
+    # One case again after the window is resized and the preview re-renders.
+    q.set_viewport_size({"width": 1100, "height": 800}); q.wait_for_timeout(400)
+    set_stock(q, "velvia100"); q.wait_for_timeout(600)
+    check_fills(q, "landscape after resize")
+    assert not qerrs, qerrs
+    print("preview-fill regression: ok")
+    c2.close()
 
     for scheme in ("light", "dark"):
         c = b.new_context(viewport={"width": 390, "height": 844}, color_scheme=scheme); q = c.new_page(); q.goto(U); q.set_input_files("#file", files[:1])

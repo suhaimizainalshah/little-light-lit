@@ -235,7 +235,6 @@
      export bands. Returns a fresh 2D canvas. */
   async function renderGl(srcCanvas, p, stock, offset, global, secondCanvas) {
     const w = srcCanvas.width, h = srcCanvas.height;
-    glCanvas.width = w; glCanvas.height = h;
     const srcT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, srcT);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -250,6 +249,11 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, secondCanvas);
     }
+    // Size the shared GL canvas only now, after every await: sizing it earlier
+    // let a concurrent render (the stock thumbnails) shrink it mid-render, so
+    // the final pass drew into a thumbnail-sized buffer and the preview showed
+    // a small fragment in the corner of a grey frame.
+    glCanvas.width = w; glCanvas.height = h;
     const baseT = tex(w, h, gl.LINEAR), baseF = fbo(baseT);
     const deMode = p.deBlend === "lighten" ? 2 : p.deBlend === "overlay" ? 3 : 1;
     draw(P.lut, baseF, w, h, L => { bindTex(0, srcT, L.uSrc); if (lutT) bindTex(1, lutT, L.uLut); if (secondT) bindTex(2, secondT, L.uSecond);
@@ -280,7 +284,7 @@
       gl.uniform2f(L.uOffset, offset.x, offset.y); gl.uniform2f(L.uGlobal, global.w, global.h);
     });
     const out = document.createElement("canvas"); out.width = w; out.height = h;
-    out.getContext("2d").drawImage(glCanvas, 0, 0);
+    out.getContext("2d").drawImage(glCanvas, 0, 0, w, h);
     [srcT, baseT, glowT, altT, blurBaseT, secondT].forEach(t => { if (t) gl.deleteTexture(t); });
     [baseF, glowF, altF, blurBaseF].forEach(f => gl.deleteFramebuffer(f));
     return out;
@@ -363,8 +367,17 @@
     }
     return out;
   }
+  /* Every render shares the one glCanvas, and renderGl suspends at
+     await lutTexture(). Running renders one at a time through this chain
+     stops the preview and the stock thumbnails interleaving on that canvas:
+     without it, a thumbnail render resized glCanvas to 160 by 120 while the
+     preview was suspended, and the preview then drew into the small buffer,
+     leaving most of the frame grey. */
+  let renderChain = Promise.resolve();
   async function render(srcCanvas, p, stock, offset, global, secondCanvas) {
-    return glOk ? renderGl(srcCanvas, p, stock, offset, global, secondCanvas) : renderCpu(srcCanvas, p, stock, offset, global, secondCanvas);
+    const run = renderChain.then(() => glOk ? renderGl(srcCanvas, p, stock, offset, global, secondCanvas) : renderCpu(srcCanvas, p, stock, offset, global, secondCanvas));
+    renderChain = run.catch(() => {});
+    return run;
   }
   /* The second photo, cropped to fill a w by h frame (centre crop). */
   function coverCanvas(w, h) {
@@ -463,12 +476,14 @@
     c.getContext("2d").drawImage(it.bmp, 0, 0, c.width, c.height);
     return c;
   }
-  let previewSrc = null, renderQueued = false;
+  let previewSrc = null, renderQueued = false, previewGen = 0;
   async function renderPreview() {
+    const gen = ++previewGen;
     const it = current(); if (!it || !previewSrc) return;
     const stock = stockById(params.stock);
     const p = { ...params, seed: it.seed };
     const rendered = await render(previewSrc, p, stock, { x: 0, y: 0 }, { w: previewSrc.width, h: previewSrc.height }, coverCanvas(previewSrc.width, previewSrc.height));
+    if (gen !== previewGen) return; // a newer preview superseded this one; do not paint over it
     const out = finish(rendered, Math.max(0, items.indexOf(it)), stock);
     const view = $("view");
     view.width = out.width; view.height = out.height;
@@ -478,7 +493,9 @@
     if (renderQueued) return; renderQueued = true;
     requestAnimationFrame(async () => { renderQueued = false; await renderPreview(); });
   }
+  let thumbsGen = 0;
   async function renderThumbs() {
+    const gen = ++thumbsGen;
     const it = current(); if (!it) return;
     const src = (() => { // centre crop thumb source
       const c = document.createElement("canvas"); c.width = 160; c.height = 120;
@@ -490,6 +507,7 @@
       const cv = document.querySelector(`canvas[data-thumb="${stock.id}"]`); if (!cv) continue;
       const p = { strength: 100, grain: stock.grain, halation: stock.halation, vignette: stock.vignette, compare: 0, seed: it.seed, ...LOMO_OFF };
       const out = await render(src, p, stock, { x: 0, y: 0 }, { w: 160, h: 120 }, null);
+      if (gen !== thumbsGen) return; // the photo changed mid-loop; newer thumbnails are on their way
       cv.width = 160; cv.height = 120; cv.getContext("2d").drawImage(out, 0, 0);
     }
   }
