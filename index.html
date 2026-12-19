@@ -1491,13 +1491,14 @@ const fmtKB = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n
 const slugP = () => ($("#bPrefix").value || "photo").trim().replace(/[\\/:*?"<>|]+/g, "-").slice(0, 40) || "photo";
 const outName = it => { const ext = it.kept ? it.name.split(".").pop() : it.ext; if ($("#bNum").checked) { const n = B.items.filter(i => i.status !== "error").indexOf(it) + 1, w = Math.max(3, String(B.items.length).length); return `${slugP()}-${String(n).padStart(w, "0")}.${ext}`; }
   return `${it.name.replace(/\.[^.]+$/, "")}${$("#bSuffix").checked ? "-small" : ""}.${ext}`; };
+const escAttr = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function rowHTML(it) {
   const res = it.status === "done"
     ? `${fmtKB(it.out.size)}<small class="${it.out.size < it.size ? "good" : ""}">${it.kept ? "Already small, kept as is" : it.out.size < it.size ? `${Math.round((1 - it.out.size / it.size) * 100)}% smaller` : `${Math.round((it.out.size / it.size - 1) * 100)}% larger`}</small><small>${it.ow} × ${it.oh} px</small>`
     : it.status === "error" ? `<span class="err">Can’t open</span><small>Try saving it as JPG</small>` : `<span class="spin" aria-hidden="true"></span><small>${it.status === "working" ? "Working…" : "Waiting"}</small>`;
-  return `<img src="${it.thumb}" alt=""><div class="bname"><strong>${it.name.replace(/[&<>]/g, "")}</strong><small>${it.w} × ${it.h} px, ${fmtKB(it.size)}${it.status === "done" && (it.ow !== it.w || it.oh !== it.h) ? ` → <b>${it.ow} × ${it.oh}</b>` : ""}</small></div>
+  return `<img src="${it.thumb}" alt=""><div class="bname"><strong>${escAttr(it.name)}</strong><small>${it.w} × ${it.h} px, ${fmtKB(it.size)}${it.status === "done" && (it.ow !== it.w || it.oh !== it.h) ? ` → <b>${it.ow} × ${it.oh}</b>` : ""}</small></div>
     <div class="bres">${res}</div>
-    <div class="bacts"><button class="ibtn" data-bd="${it.id}" ${it.status === "done" ? "" : "disabled"} aria-label="Download ${it.name}" title="Download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button><button class="ibtn" data-br="${it.id}" aria-label="Remove ${it.name}" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+    <div class="bacts"><button class="ibtn" data-bd="${it.id}" ${it.status === "done" ? "" : "disabled"} aria-label="Download ${escAttr(it.name)}" title="Download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button><button class="ibtn" data-br="${it.id}" aria-label="Remove ${escAttr(it.name)}" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
 }
 function renderRow(it) { const li = bList.querySelector(`[data-id="${it.id}"]`); if (li) li.innerHTML = rowHTML(it); }
 function renderBatch() {
