@@ -305,10 +305,11 @@ $("#imgIn").onchange = async () => { const f = $("#imgIn").files[0]; if (!f) ret
 async function addImageFile(f) {
   const url = URL.createObjectURL(f), img = new Image(); img.src = url; await img.decode().catch(() => {});
   if (!img.naturalWidth) return toast("That image couldn’t be opened.");
-  const mid = uid(); images.set(mid, { img, sketch: sketchOf(img), url, data: await toDataURL(f) });
+  let data; try { data = await toDataURL(f); } catch (e) { console.error(e); return toast("That image could not be read. Try another file."); }
+  const mid = uid(); images.set(mid, { img, sketch: sketchOf(img), url, data });
   addItem({ type: "image", mid, x: .5, y: .5, scale: 1, anim: defAnim(), animDur: 2.5 });
 }
-const toDataURL = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+const toDataURL = f => new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => j(fr.error || new Error("read failed")); fr.readAsDataURL(f); });
 // Turn a photo into line art (edge detection) for the whiteboard drawing pass
 function sketchOf(img) {
   const w = Math.min(640, img.naturalWidth), h = Math.round(w * img.naturalHeight / img.naturalWidth), c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -322,7 +323,7 @@ function sketchOf(img) {
   x.putImageData(o, 0, 0); return c;
 }
 
-$("#handIn").onchange = async () => { const f = $("#handIn").files[0]; $("#handIn").value = ""; if (!f) return; const src = await toDataURL(f); commit(); P.customHand = { src, tx: .12, ty: .08, size: 1, ...(P.customHand ? { tx: P.customHand.tx, ty: P.customHand.ty, size: P.customHand.size } : {}) }; P.customHand.src = src; P.handStyle = "custom"; P.hand = true; renderPane(); toast("Hand added. Play a drawing to check the pen tip lines up."); };
+$("#handIn").onchange = async () => { const f = $("#handIn").files[0]; $("#handIn").value = ""; if (!f) return; if (!f.type.startsWith("image/")) return toast("That file is not a picture. Choose a PNG with a transparent background, holding a pen."); let src; try { const probe = new Image(), url = URL.createObjectURL(f); probe.src = url; await probe.decode(); URL.revokeObjectURL(url); if (!probe.naturalWidth) throw new Error("no pixels"); src = await toDataURL(f); } catch (e) { console.error(e); return toast("That hand photo could not be opened here. Try a PNG or JPG."); } commit(); P.customHand = { src, tx: .12, ty: .08, size: 1, ...(P.customHand ? { tx: P.customHand.tx, ty: P.customHand.ty, size: P.customHand.size } : {}) }; P.customHand.src = src; P.handStyle = "custom"; P.hand = true; renderPane(); toast("Hand added. Play a drawing to check the pen tip lines up."); };
 $("#svgIn").onchange = async () => { const f = $("#svgIn").files[0]; $("#svgIn").value = ""; if (f) await addSvgFile(f); };
 async function svgEntry(text) {
   const S = window.LightLitStrokes.traceSVG(text); if (!S || !S.polys.length) return null;

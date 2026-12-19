@@ -97,6 +97,8 @@
 "use strict";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/* Note links: only http/https may reach students. The player checks again at render time. */
+const safeLink = u => { try { const p = new URL(String(u ?? "").trim()); return p.protocol === "http:" || p.protocol === "https:" ? p.href : null; } catch { return null; } };
 const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 function toast(m, ms = 3000) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), ms); }
 function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000); }
@@ -245,7 +247,7 @@ $("#pane").addEventListener("input", e => {
   if (el.dataset.clipname) { const c = L.clips.find(x => x.id === el.dataset.clipname); c.name = v; return; } if (el.dataset.clipend) { L.clips.find(x => x.id === el.dataset.clipend).end = v; renderStory(); return; }
   if (el.dataset.story) { L.story ||= {}; L.story[el.dataset.story] = v; updateLeo(); return; } if (el.dataset.scene) { L.clips.find(x => x.id === el.dataset.scene).scene = v; updateLeo(); return; }
   ({ lTitle: () => L.title = v, lIntro: () => L.intro = v, lFree: () => L.freeAfter = on, lRewatch: () => L.rewatch = on, lRetries: () => L.retries = on, lShow: () => L.showAnswers = on, lName: () => L.askName = on, lClass: () => L.askClass = on, lHand: () => L.handIn = v, lSheet: () => L.sheet = v.trim(), lShuffle: () => L.shuffle = on, lLang: () => L.lang = v, lPass: () => L.pass = Math.max(0, Math.min(100, +v || 0)), lEmail: () => L.email = v.trim(),
-    qT: () => { it.t = Math.max(0, +v || 0); renderTimeline(); }, qClip: () => { it.clip = v; showClip(v); }, qAuto: () => it.auto = Math.max(0, +v || 0), qTo: () => { it.to = v; if (v === "__time" && !(it.at >= 0)) it.at = null; renderAll(); }, qAt: () => { it.at = v === "" ? null : Math.max(0, +v); }, qVR: () => { const c = L.clips.find(x => x.id === cur); if (c) c.vr = on; renderAll(); }, qPrompt: () => { it.prompt = v; renderTimeline(); }, qText: () => it.text = v, qLink: () => it.link = v, qOk: () => it.fbOk = v, qNo: () => it.fbNo = v, qReq: () => it.required = on })[el.id]?.();
+    qT: () => { it.t = Math.max(0, +v || 0); renderTimeline(); }, qClip: () => { it.clip = v; showClip(v); }, qAuto: () => it.auto = Math.max(0, +v || 0), qTo: () => { it.to = v; if (v === "__time" && !(it.at >= 0)) it.at = null; renderAll(); }, qAt: () => { it.at = v === "" ? null : Math.max(0, +v); }, qVR: () => { const c = L.clips.find(x => x.id === cur); if (c) c.vr = on; renderAll(); }, qPrompt: () => { it.prompt = v; renderTimeline(); }, qText: () => it.text = v, qLink: () => it.link = v.trim(), qOk: () => it.fbOk = v, qNo: () => it.fbNo = v, qReq: () => it.required = on })[el.id]?.();
 });
 function renderAll() { renderPane(); renderResults(); syncHist(); }
 $("#undo").onclick = undo; $("#redo").onclick = redo;
@@ -337,7 +339,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:.65rem 1
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}`;
 let playerJS = null;
 async function playerCode() { return playerJS ||= await (await fetch("assets/lesson-player.js")).text(); }
-function lessonData() { const d = JSON.parse(JSON.stringify(L)); delete d.videoName; delete d.story; d.items = sorted().map(x => ({ ...x, clip: L.yt ? undefined : clipOf(x) })); (d.clips || []).forEach(c => { delete c.file; delete c.scene; }); return d; }
+function lessonData() { const d = JSON.parse(JSON.stringify(L)); delete d.videoName; delete d.story; d.items = sorted().map(x => ({ ...x, clip: L.yt ? undefined : clipOf(x), ...(x.link ? { link: safeLink(x.link) || "" } : {}) })); (d.clips || []).forEach(c => { delete c.file; delete c.scene; }); return d; }
 const clipMap = mode => { const m = {}; (L.clips || []).forEach((c, i) => { const f = CF.get(c.id).file; m[c.id] = mode === "blob" ? CF.get(c.id).url : `clip-${i + 1}${(f.name.match(/\.\w+$/) || [".mp4"])[0].toLowerCase()}`; }); return m; };
 const addClipsToZip = (zip, map) => (L.clips || []).forEach(c => zip.file(map[c.id], CF.get(c.id).file));
 const totalSize = () => (L.clips || []).reduce((n, c) => n + (CF.get(c.id)?.file.size || 0), 0);
@@ -349,7 +351,7 @@ async function lessonHTML(videoSrc, opts = {}) {
 }
 function checkReady() { if (!hasVideo()) { toast("Add a video first."); return false; } if (!L.yt && L.clips.some(c => !CF.get(c.id))) { toast("Some clips are missing their video files. Open the lesson again and choose them."); return false; }
   const badJ = L.items.find(x => (x.type === "jump" || x.type === "branch") && incomplete(x) && (x.type === "jump" || x.choices.some(c => timeBad(c.to, c.at)))); if (badJ) { sel = badJ.id; cur = clipOf(badJ); if (!L.yt) showClip(cur); else renderAll(); toast("Finish this jump: set the time it goes to.", 4000); return false; }
-  const badB = L.items.find(x => x.type === "branch" && (x.choices.length < 2 || x.choices.some(c => !c.text.trim()))); if (badB) { sel = badB.id; cur = clipOf(badB); showClip(cur); toast("Finish this choice: every option needs words.", 4000); return false; } if (!L.items.length) { toast("Add at least one question or note first."); return false; } const bad = L.items.find(x => x.type === "mc" && (!x.prompt.trim() || x.choices.some(c => !c.text.trim()) || !x.choices.some(c => c.ok))); if (bad) { sel = bad.id; renderAll(); toast("Finish this question: it needs words, answers and at least one correct answer.", 4000); return false; } return true; }
+  const badB = L.items.find(x => x.type === "branch" && (x.choices.length < 2 || x.choices.some(c => !c.text.trim()))); if (badB) { sel = badB.id; cur = clipOf(badB); showClip(cur); toast("Finish this choice: every option needs words.", 4000); return false; } if (!L.items.length) { toast("Add at least one question or note first."); return false; } const bad = L.items.find(x => x.type === "mc" && (!x.prompt.trim() || x.choices.some(c => !c.text.trim()) || !x.choices.some(c => c.ok))); if (bad) { sel = bad.id; renderAll(); toast("Finish this question: it needs words, answers and at least one correct answer.", 4000); return false; } const badL = L.items.find(x => x.type === "note" && x.link && !safeLink(x.link)); if (badL) { sel = badL.id; renderAll(); toast("This note link cannot be used: links must start with https:// or http://.", 4500); return false; } return true; }
 $("#previewBtn").onclick = async () => {
   if (!checkReady()) return; P?.pause();
   const html = await lessonHTML(L.yt ? null : clipMap("blob"), { preview: true }), w = document.createElement("div"); w.className = "preview";

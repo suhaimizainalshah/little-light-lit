@@ -261,7 +261,10 @@ $("#photoIn").onchange = async () => {
   if (room <= 0) return toast("Your strip already has 5 photos. Remove one first, in Style.");
   const files = picked.filter(f => f.type.startsWith("image/")).slice(0, room); if (!files.length) return;
   const had = shotCount();
-  for (const f of files) { const [img, label] = await Promise.all([createImageBitmap(f), LightLitLabels.readSource(f)]); S.shots.push(makeShot(img, "photo", label)); }
+  let failed = 0;
+  for (const f of files) { try { const [img, label] = await Promise.all([createImageBitmap(f), LightLitLabels.readSource(f)]); S.shots.push(makeShot(img, "photo", label)); } catch (e) { console.error(e); failed++; } }
+  if (failed && !S.shots.filter(Boolean).length) return toast("That photo could not be opened here. It may be damaged, or a HEIC photo this browser cannot read. Try saving it as JPG first.", 5000);
+  if (failed) toast(`${failed} photo${failed > 1 ? "s" : ""} could not be opened and ${failed > 1 ? "were" : "was"} skipped. Try saving ${failed > 1 ? "them" : "it"} as JPG.`, 4500);
   S.shots = S.shots.filter(Boolean); // close any empty camera slots, so the order here is the strip order
   S.n = had ? Math.min(5, Math.max(S.n, S.shots.length)) : files.length;
   cropI = null;
@@ -659,7 +662,7 @@ $("#pane").addEventListener("input", e => {
   if (el.id === "bgPick") $$(".sw button").forEach(b => b.setAttribute("aria-pressed", "false"));
 });
 $("#pane").addEventListener("change", e => { if (e.target.id?.startsWith("crop")) refreshShotThumb(); });
-$("#bgIn").onchange = async () => { const f = $("#bgIn").files[0]; $("#bgIn").value = ""; if (!f) return; S.bgImg = await createImageBitmap(f); S.bgMode = "image"; savePrefs(); drawStrip(); renderPane(); toast("Background image added. Text turns white so it stays readable."); };
+$("#bgIn").onchange = async () => { const f = $("#bgIn").files[0]; $("#bgIn").value = ""; if (!f) return; try { S.bgImg = await createImageBitmap(f); } catch (e) { console.error(e); return toast("That background image could not be opened here. It may be damaged, or a HEIC photo this browser cannot read. Try saving it as JPG first.", 5000); } S.bgMode = "image"; savePrefs(); drawStrip(); renderPane(); toast("Background image added. Text turns white so it stays readable."); };
 function startAgain() { cancel = true; cropI = null; S.shots = []; $("#camErr").hidden = true; $("#dlBtn").disabled = true; $("#preview").hidden = true; if (stream) { $("#camView").hidden = false; renderTray(); $("#badge").textContent = ""; $("#doneBtn").hidden = true; setStep("snap"); } else { $("#camView").hidden = true; $("#empty").hidden = false; setStep("snap"); } }
 $("#againBtn").onclick = startAgain;
 
