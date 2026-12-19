@@ -22,7 +22,7 @@
     { id: "pro400h", label: "#F6D9E2", name: "Pro 400H", desc: "Soft pastel colour with lifted shadows. Gentle and airy.", lut: "assets/luts/pro400h.png", grain: 16, halation: 12, vignette: 12, tint: [1, 0.88, 0.72], mono: false }
   ];
 
-  const items = []; // { id, name, bmp, w, h, url, srcLabel, seed }
+  const items = []; // { id, name, bmp, w, h, url, srcLabel, gpano, seed }
   let nextId = 1, currentId = null;
   const params = { stock: "portra400", strength: 100, grain: 18, halation: 12, vignette: 12, compare: 0,
     leakType: "none", leakBlend: "screen", leakAmt: 60, leakX: 88, leakY: 12,
@@ -446,7 +446,8 @@
       try {
         const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
         const srcLabel = window.LightLitLabels ? await LightLitLabels.readSource(f).catch(() => null) : null;
-        items.push({ id: nextId++, name: f.name, bmp, w: bmp.width, h: bmp.height, url: URL.createObjectURL(f), srcLabel, seed: seedOf(f.name) });
+        const gpano = window.LightLitLabels && LightLitLabels.readGpano ? await LightLitLabels.readGpano(f).catch(() => null) : null;
+        items.push({ id: nextId++, name: f.name, bmp, w: bmp.width, h: bmp.height, url: URL.createObjectURL(f), srcLabel, gpano, seed: seedOf(f.name) });
         added++;
       } catch { showErr("Could not read “" + f.name + "”. It may be damaged or in a format this browser cannot open."); }
     }
@@ -552,6 +553,28 @@
   $("clearAll").addEventListener("click", () => { items.forEach(i => URL.revokeObjectURL(i.url)); items.length = 0; currentId = null; refresh(); toast("Roll cleared"); });
 
   /* ---------------- export ---------------- */
+  /* A developed 360 keeps its panorama metadata. When the photo is a 2:1
+     equirectangular (or arrived carrying GPano), the export re-attaches GPano
+     so viewers open it as an interactive panorama instead of a flat photo.
+     Headings and crop geometry from the original are carried over; the
+     sprocket frame changes the shape, so framed exports get no GPano. */
+  function panoFor(it, finished) {
+    const near2 = (w, h) => h > 0 && Math.abs(w / h - 2) <= 0.06;
+    if (!near2(finished.width, finished.height)) return null;
+    if (!near2(it.w, it.h) && !it.gpano) return null;
+    const g = { w: finished.width, h: finished.height, fullW: finished.width, fullH: finished.height, left: 0, top: 0, heading: 0, initialHeading: 0, pitch: 0, roll: 0 };
+    const src = it.gpano;
+    if (src) {
+      if (Number.isFinite(src.heading)) g.heading = src.heading;
+      g.initialHeading = Number.isFinite(src.initialHeading) ? src.initialHeading : g.heading;
+      if (Number.isFinite(src.pitch)) g.pitch = src.pitch;
+      if (Number.isFinite(src.roll)) g.roll = src.roll;
+      if (src.cropW === finished.width && src.cropH === finished.height && src.fullW >= src.cropW && src.fullH >= src.cropH) {
+        g.fullW = src.fullW; g.fullH = src.fullH; g.left = src.left || 0; g.top = src.top || 0;
+      }
+    }
+    return g;
+  }
   async function develop(it, frameIndex = 0) {
     const stock = stockById(params.stock);
     const p = { ...params, compare: 0, seed: it.seed };
@@ -580,7 +603,7 @@
     let blob = await new Promise(r => finished.toBlob(r, "image/jpeg", quality));
     if (window.LightLitLabels && blob) {
       const sources = it.srcLabel ? [it.srcLabel] : [];
-      blob = await LightLitLabels.label(blob, { label: LightLitLabels.decide({ mine: "algorithmicallyEnhanced", sources, composite: false }), sources, tool: "Little Light Lit Darkroom" });
+      blob = await LightLitLabels.label(blob, { label: LightLitLabels.decide({ mine: "algorithmicallyEnhanced", sources, composite: false }), sources, tool: "Little Light Lit Darkroom", gpano: panoFor(it, finished) });
     }
     return blob;
   }
@@ -717,5 +740,5 @@
   refresh();
   if (new URLSearchParams(location.search).get("from") === "360") takeHandoff(true);
   else if (window.Handoff360) Handoff360.get().then(rec => { if (rec) $("handoff").hidden = false; }).catch(() => {});
-  window.__darkroom = { items, params, STOCKS, setStock, develop, addFiles, renderPreview, glOk: () => glOk, current, takeHandoff, frameBandH, secondState: () => second };
+  window.__darkroom = { items, params, STOCKS, setStock, develop, addFiles, renderPreview, panoFor, glOk: () => glOk, current, takeHandoff, frameBandH, secondState: () => second };
 })();

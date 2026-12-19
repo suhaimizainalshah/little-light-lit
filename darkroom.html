@@ -109,7 +109,7 @@ select{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);bo
         <div class="stage">
           <div class="frame"><canvas id="view" width="800" height="600" aria-label="Preview of the developed photo"></canvas></div>
           <div class="meta"><span class="nm" id="curName"></span><span class="dim" id="curDim"></span></div>
-          <p class="note" id="panoNote" hidden>This photo is twice as wide as it is tall, like a 360 photo. Film colour and grain work across the whole sphere. For 360 viewing, set Vignette to 0 so the top and bottom of the sphere stay even.</p>
+          <p class="note" id="panoNote" hidden>This photo is twice as wide as it is tall, like a 360 photo. Film colour and grain work across the whole sphere, and downloads keep their 360 panorama metadata, so they still open as interactive 360s. For 360 viewing, set Vignette to 0 so the top and bottom of the sphere stay even.</p>
           <div class="compare">
             <div class="row"><label for="compare">Compare with the original</label><input type="range" id="compare" min="0" max="100" value="0" aria-describedby="compareHelp"><button class="btn" type="button" id="holdCompare">Hold to see the original</button></div>
             <p class="note" id="compareHelp">Slide to reveal the original photo from the left, or hold the button to see the whole original.</p>
