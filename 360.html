@@ -35,7 +35,7 @@ details.sec .group{margin-top:.7rem}
 <div class="app">
   <header class="top">
     <a class="brand" href="./" aria-label="Little Light Lit home"><img src="assets/logo.png" alt="" width="28" height="28"><span>Little Light Lit</span></a>
-    <nav class="modes" aria-label="Studios"><a href="./">Photo</a><a href="./#batch" class="m-hide">Many photos</a><a href="photobooth.html">Photo booth</a><a href="design.html">Design</a><a href="video.html">Video</a><a href="gif.html">Screen &amp; GIF</a><a href="pdf.html">PDF</a><a href="audio.html">Audio</a><a href="animate.html">Animate</a><a href="lesson.html">Lessons</a><a href="course.html">Course</a><a href="motion.html">Motion</a><a href="present.html">Present</a><a href="360.html" aria-current="page">360°</a><a href="3d.html">3D</a></nav>
+    <nav class="modes" aria-label="Studios"><a href="./">Photo</a><a href="./#batch" class="m-hide">Many photos</a><a href="photobooth.html">Photo booth</a><a href="darkroom.html">Darkroom</a><a href="design.html">Design</a><a href="video.html">Video</a><a href="gif.html">Screen &amp; GIF</a><a href="pdf.html">PDF</a><a href="audio.html">Audio</a><a href="animate.html">Animate</a><a href="lesson.html">Lessons</a><a href="course.html">Course</a><a href="motion.html">Motion</a><a href="present.html">Present</a><a href="360.html" aria-current="page">360°</a><a href="3d.html">3D</a></nav>
     <span class="spacer"></span>
     <button class="ibtn" id="openBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3M12 4v12M7 9l5-5 5 5"/></svg><span class="t">Open</span></button>
   </header>
@@ -124,6 +124,8 @@ details.sec .group{margin-top:.7rem}
         </div>
         <button class="btn" id="toBooth">Send to photo booth</button>
         <p class="note">Sends this 360 photo (or the current video frame) to the photo booth studio, where it becomes the backdrop behind your strip. The photo stays on this device.</p>
+        <button class="btn" id="toDarkroom">Send to Darkroom</button>
+        <p class="note">Sends this 360 photo, with the bottom patch applied, to the Darkroom to develop it with a film look. The photo stays on this device.</p>
       </div>
     </section></aside>
   </div>
@@ -435,6 +437,16 @@ $("#toBooth").onclick = async () => {
   const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
   try { await Handoff360.put(blob, { name: `${base()}-360.jpg`, nadir: nadirSettings() }); count("p360_to_booth"); location.href = "photobooth.html?from=360"; }
   catch (e) { console.error(e); toast("The photo could not be handed over. Save the 360 photo instead, then open it in the photo booth."); }
+};
+/* Hand the stitched 360 photo to the Darkroom for a film look (kept on this device). */
+$("#toDarkroom").onclick = async () => {
+  if (!SRC || !window.Handoff360) return;
+  const w = Math.min(4096, MAXT), h = w / 2;
+  /* The Darkroom develops the photo as it looks here, so the bottom patch is baked in. */
+  const c = renderToPixels(w, h, 2);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
+  try { await Handoff360.put(blob, { name: `${base()}-360.jpg` }); count("p360_to_darkroom"); location.href = "darkroom.html?from=360"; }
+  catch (e) { console.error(e); toast("The photo could not be handed over. Save the 360 photo instead, then open it in the Darkroom."); }
 };
 $("#saveView").onclick = async () => {
   const k = 2, w = Math.round(cvs.clientWidth * k), h = Math.round(cvs.clientHeight * k), m = U.mode.value === 3 ? 2 : U.mode.value;

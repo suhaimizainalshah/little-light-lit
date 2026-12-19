@@ -1,0 +1,41 @@
+Film look tables in this folder
+================================
+
+The PNG files in this folder are 33 point colour look-up tables (LUTs),
+stored as atlas images 1089 by 33 pixels: pixel (b * 33 + r, g) holds the
+output colour for input (r, g, b), each from 0 to 32.
+
+They are resampled from the RawTherapee Film Simulation Collection
+(version 2015-09-20), a set of HaldCLUT film simulation images by
+Pat David, Pavlov Dmitry and Michael Ezra.
+
+Source: https://rawtherapee.com/shared/HaldCLUT.zip
+About the collection: https://rawpedia.rawtherapee.com/Film_Simulation
+
+Licence: Creative Commons Attribution-ShareAlike 4.0 International
+(CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made here: the original HaldCLUT images (level 12, and 4096 by
+4096 for Ektar 100) were resampled to 33 by 33 by 33 tables using
+trilinear interpolation, and packed into the atlas layout described
+above. These resampled tables are shared under the same CC BY-SA 4.0
+licence.
+
+Which source file each table came from:
+
+  trix400.png       Black-and-White/Kodak/Kodak TRI-X 400 2.png
+  portra400.png     Color/Kodak/Kodak Portra 400 2.png
+  ektar100.png      Color/Kodak/Kodak Ektar 100.png
+  velvia100.png     Color/Fuji/Fuji Velvia 100 Generic.png
+  kodachrome64.png  Color/Kodak/Kodak Kodachrome 64.png
+  pro400h.png       Color/Fuji/Fuji 400H 2.png
+
+The CineStill 800T look in the Darkroom is not a table from this
+collection. It is generated procedurally in assets/darkroom.js and is
+part of Little Light Lit under its MIT licence. Grain, halation glow
+and vignette are procedural for every film.
+
+Film names are trademarks of their owners. They are used here only to
+say which film stock each table approximates. Neither the authors of
+the collection nor Little Light Lit are affiliated with or endorsed by
+the companies that own the trademarks.
