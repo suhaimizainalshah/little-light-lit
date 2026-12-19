@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | **Photo** and **Many photos** | `index.html` | Edit photos, make passport photos, remove backgrounds, and compress or resize many photos at once |
 | **Photo booth** | `photobooth.html` | Take photo strips with any camera |
+| **Darkroom** | `darkroom.html` | Develop photos with film looks: Tri-X, Portra, Ektar, Velvia, Kodachrome, CineStill and Pro 400H |
 | **Design** | `design.html` | Posts, posters, thumbnails, cards and other layouts |
 | **Video** | `video.html` | Edit videos and slideshows |
 | **Screen & GIF** | `gif.html` | Record your screen with your voice, and turn recordings or any video into GIFs |
@@ -69,6 +70,24 @@ Each photo shows its new size before you download, one by one or all together as
 4. **Share:** the phone’s share sheet, a PNG or JPG download, copy, or **Email it**.
 
 Each photo is 1200 × 900 pixels, so strips are sharp enough to print. The camera switches off when you leave the page, and your choices are remembered in the browser.
+
+## Darkroom
+Open `darkroom.html`, or **Darkroom** in the menu. The Darkroom develops digital photos with the look of film, in your browser.
+- **Add photos:** choose or drop JPEG, PNG or WebP files, paste one, or send a stitched 360 photo from the 360 studio with **Send to Darkroom**. Nikon JPEGs, phone photos and 360 photos all work, and you can load a whole roll at once. Phone photos stand the right way up.
+- **Film stocks:** **Neutral** (no look), **Tri-X 400** (black and white), **Portra 400**, **Ektar 100**, **Velvia 100**, **Kodachrome 64**, **CineStill 800T** and **Pro 400H**. Each stock button shows a small preview of your photo in that film. The colour looks use 33 point LUTs resampled from the RawTherapee Film Simulation Collection HaldCLUTs by Pat David, Pavlov Dmitry and Michael Ezra (CC BY-SA 4.0; see `assets/luts/LICENSE.txt`). CineStill 800T is a procedural look made for this studio: tungsten colour balance with red halation, not a measured table.
+- **Film shelf:** each film is a canister on the shelf showing your photo in that film, so you choose by looking. Previews update when you load a new photo.
+- **Controls:** **Film strength** blends the look with the original (0% is the untouched photo). **Grain**, **Halation glow** (the soft glow film gives bright lights) and **Vignette** start at each film's own settings and can be adjusted freely. Grain, glow and vignette are procedural for every film.
+- **Lomography effects:** playful film-camera effects on top of the chosen film, included in every download. **Light leaks** in four shapes (warm orange corner, red edge, rainbow streak, white flare) with position, strength and blend (screen, add light or overlay). **Heavy vignette** for deep toy-camera corners. **Cross-process** colour shift (green shadows, yellow highlights). **Toy camera edge blur** keeps the centre sharp and softens the edges with a slight colour fringe. **Double exposure** blends a second photo into every photo on the roll (screen, lighten or overlay, with a strength slider). **Sprocket-hole film frame** adds a 35mm strip above and below the photo, with your own edge text and frame numbers counting up across the roll; framed downloads come out taller than the original photo. **Retro date stamp** prints an orange date in the corner, with editable text.
+- **Compare:** slide **Compare with the original** to reveal the original from the left, or hold **Hold to see the original**.
+- **Save:** **Download this photo** saves a JPEG at the photo's full original size. **Develop the whole roll** applies the chosen film and settings to every photo and saves them as one ZIP; **Download each photo** saves them one by one. Names keep the photo's name and add the film, such as `IMG_1234-portra400.jpg`. Saved JPEGs carry the honest digital source label and no camera or location data.
+- **360 photos:** film colour and grain work across the whole sphere. For 360 viewing, set **Vignette** to 0 so the top and bottom of the sphere stay even. The halation glow does not wrap around the 360 seam, so a very bright light exactly on the seam can glow unevenly.
+- **Private:** developing happens entirely on your device and makes no network calls.
+
+### Shoot film-style
+Three ways to get film-style photos, from camera to finished file:
+1. **In the camera (Nikon):** load a film-style Picture Control into your Nikon so the camera writes film-look JPEGs straight away. A companion set of Picture Controls is being prepared separately; this is the fastest route when you want the look baked in as you shoot.
+2. **In the Darkroom:** shoot plain JPEGs (in the camera's Neutral or Standard picture style, so the colours start honest), then develop them here. This keeps every option open: try several films on the same photo, change the strength, or develop a whole roll at once.
+3. **360 plus film:** stitch a Gear 360 photo in the **360°** studio, press **Send to Darkroom**, and develop the stitched photo with a film stock. The result is a film-look 360 photo you can view in any 360 viewer.
 
 ## Design
 - **Ready sizes:** Instagram post and story, YouTube thumbnail, LinkedIn post and banner, presentation slide, A4 poster, A5 flyer, business card, X post, or a custom size, with six starter templates.
@@ -208,6 +227,7 @@ Zooming, interactive presentations, like Prezi and Genially.
 - **Views:** 360, little planet, tunnel and flat.
 - **Save:** 360 photos with Facebook and Google metadata, pictures of the current view, spin-around and spinning-planet videos, 360 videos and flat videos of one view.
 - **Send to photo booth:** hands the 360 photo, with its nadir patch settings, to the photo booth studio as a backdrop; the photo stays on your device.
+- **Send to Darkroom:** hands the 360 photo, with its bottom patch applied, to the Darkroom to develop it with a film look; the photo stays on your device.
 
 ## 3D
 - **Shapes and text:** cubes, spheres, cylinders, cones, rings, panels and 3D text; open GLB, glTF, OBJ, STL and PLY files.
@@ -255,6 +275,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 | lamejs 1.2.1 | MP3 export | LGPL 3.0 |
 | qrcode-generator | QR codes in Design | MIT |
 | JSZip | ZIP downloads | MIT |
+| RawTherapee Film Simulation Collection HaldCLUTs, by Pat David, Pavlov Dmitry and Michael Ezra | Darkroom film looks (resampled to 33 point LUTs in `assets/luts/`) | CC BY-SA 4.0 |
 | ADL xAPI Wrapper 1.11.0 | SLS lesson packages | Apache 2.0 |
 | @vladmandic/face-api, with its models | Passport photo checker and framing | MIT |
 | EMS pen fonts (Evil Mad Scientist Laboratories) | Handwriting in Animate | SIL Open Font License |
@@ -264,7 +285,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 **About the AGPL library:** while Little Light Lit uses `@imgly/background-removal`, the app as a whole must follow AGPL 3.0 terms, and commercial use needs img.ly’s commercial licence. It is under review for replacement with a permissively licensed, locally bundled alternative.
 
 ## Files
-- **Studio pages:** `index.html`, `photobooth.html`, `design.html`, `video.html`, `audio.html`, `animate.html`, `lesson.html`, `course.html`, `motion.html`, `present.html`, `360.html` and `3d.html`.
+- **Studio pages:** `index.html`, `photobooth.html`, `darkroom.html`, `design.html`, `video.html`, `audio.html`, `animate.html`, `lesson.html`, `course.html`, `motion.html`, `present.html`, `360.html` and `3d.html`.
 - **Players:** `assets/course-player.js`, `assets/motion-player.js` and `assets/present-player.js`, used in Preview and inside every export, so what you preview is what others see.
 - **Shared code, styles and fonts:** `assets/` (`littlelightlit-ux.js`, `nav.js`, `compact.js`, `labels.js`, `lesson-player.js`, `handoff360.js` (the on-device 360 photo handoff between the 360 and photo booth studios) and others, `littlelightlit.css` and the fonts).
 - **Libraries:** `vendor/`.
@@ -275,3 +296,5 @@ This repository is licensed under the MIT licence — see `LICENSE`. The bundled
 
 ## Tests
 `pip install playwright pillow && python -m playwright install chromium && python tests/test_photos_to_pdf.py`: Photos to PDF with reordering, rotation, A4 and fit-to-photo pages, page order, phone fit and accessibility.
+
+`python tests/test_darkroom.py`: Darkroom film shelf previews and film looks (every stock renders differently, strength 0 returns the original), light leaks, heavy vignette, cross-process, toy camera blur, double exposure, sprocket frame and date stamp, full-size JPEG export, developing a roll of three as a ZIP, the 360 handoff, phone fit and accessibility.

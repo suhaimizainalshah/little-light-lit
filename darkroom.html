@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>/* one-time move of settings and drafts saved under the old name (Booth) */try{for(let i=localStorage.length;i--;){const k=localStorage.key(i);if(k&&/^booth/.test(k)){const n=k.replace(/^booth/,"littlelightlit");if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)}}}catch(e){}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Light Lit Darkroom: develop photos with film looks, in your browser</title>
+<meta name="description" content="Give digital photos the look of film: Tri-X, Portra, Ektar, Velvia, Kodachrome, CineStill and Pro 400H, with grain, halation glow and vignette. Free, in your browser: nothing is uploaded.">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/littlelightlit.css">
+<style>
+.sg{display:flex;flex-direction:column;height:100%}
+.sg main{flex:1;overflow:auto}
+.wrap{width:min(1240px,100%);margin:0 auto;padding:22px 16px 48px;display:grid;gap:16px}
+.intro h1{margin:0 0 6px;font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.02em}
+.intro p{margin:0;color:var(--muted);max-width:72ch}
+.drop{display:grid;justify-items:center;gap:6px;padding:28px 16px;border:2px dashed var(--line);border-radius:18px;text-align:center;cursor:pointer;background:var(--panel)}
+.drop svg{width:32px;height:32px;color:var(--accent)}.drop span{color:var(--muted);font-size:.88rem}
+.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop:focus-within{outline:3px solid var(--accent);outline-offset:3px}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.stage{background:var(--stage);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:12px}
+.frame{display:grid;place-items:center;background:color-mix(in srgb,var(--stage) 55%,#000);border-radius:14px;overflow:hidden;min-height:220px}
+.frame canvas{max-width:100%;height:auto;display:block}
+.meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.meta .nm{font-weight:700;word-break:break-all}
+.meta .dim{color:var(--muted);font-size:.88rem}
+.compare{display:grid;gap:8px}
+.compare .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.compare label{font-weight:600;font-size:.9rem}
+.compare input[type=range]{flex:1;min-width:140px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:16px}
+.panel h2{margin:0;font-size:1.05rem}
+.lbl{display:block;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:6px}
+.shelf{background:linear-gradient(180deg,color-mix(in srgb,var(--soft) 55%,var(--panel)),var(--panel));border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;box-shadow:inset 0 -6px 0 color-mix(in srgb,var(--ink) 14%,transparent)}
+.stocks{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.stock{display:grid;gap:5px;padding:0 0 7px;border:1.5px solid var(--line);border-radius:9px 9px 13px 13px;background:var(--panel);text-align:left;cursor:pointer;font:inherit;color:inherit;overflow:hidden}
+.stock:hover{background:var(--soft)}
+.stock[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.stock:focus-visible{outline:2px solid var(--guide);outline-offset:2px}
+.stock .lid{display:block;height:9px;background:linear-gradient(180deg,#3a3f46,#22262b)}
+.stock canvas{width:calc(100% - 14px);margin:0 7px;aspect-ratio:4/3;border-radius:5px;background:var(--soft);display:block;object-fit:cover;border:1px solid var(--line)}
+.stock b{font-size:.88rem;line-height:1.2;margin:1px 7px 0;padding:3px 7px;border-radius:5px;background:var(--label,#eee);color:#1B1F24;justify-self:start}
+.stock small{color:var(--muted);font-size:.76rem;line-height:1.3;margin:0 7px}
+.lomo{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.lomo h3{margin:0;font-size:.95rem}
+.lomo .sub{display:grid;gap:8px}
+.lomo .sub h4{margin:0;font-size:.85rem}
+.lomo .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.check{display:flex;align-items:center;gap:.55rem;font-weight:600;cursor:pointer;font-size:.9rem}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+input[type=text]{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 1rem;border-radius:var(--r-s);border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+.filebtn:hover{background:var(--soft)}
+.filebtn input{position:absolute;width:1px;height:1px;opacity:0}
+.filebtn:focus-within{outline:2px solid var(--guide);outline-offset:2px}
+.slider{display:grid;grid-template-columns:1fr auto;gap:.15rem .5rem;align-items:center}
+.slider label{font-weight:600;font-size:.9rem}
+.slider output{font-variant-numeric:tabular-nums;font-size:.85rem;color:var(--muted)}
+.slider input{grid-column:1/-1}
+select{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit}
+.acts{display:grid;gap:8px}
+.acts .row{display:flex;gap:8px;flex-wrap:wrap}
+.acts .row .btn{flex:1}
+.bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.err{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#d9573f 12%,var(--panel));border:1px solid #d9573f;font-size:.9rem}
+.note{font-size:.84rem;color:var(--muted);margin:0}
+.credits{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px}
+.credits p{margin:0}
+.roll{display:grid;gap:8px}
+.roll ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(104px,100%),1fr));gap:8px}
+.roll li{display:grid;gap:4px}
+.roll button.thumb{padding:5px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;font:inherit;color:inherit;text-align:left}
+.roll button.thumb[aria-current=true]{border-color:var(--accent)}
+.roll button.thumb:focus-visible{outline:2px solid var(--guide);outline-offset:2px}
+.roll img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;background:var(--soft)}
+.roll .rn{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roll .rm{min-height:32px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font:inherit;font-size:.82rem;cursor:pointer}
+.handoff{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+@media (max-width:900px){.work{grid-template-columns:1fr}.panel{order:2}.stage{order:1}}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to Darkroom</a>
+<div class="sg">
+  <header class="top">
+    <a class="brand" href="./" aria-label="Little Light Lit home"><img src="assets/logo.png" alt="" width="28" height="28"><span>Little Light Lit</span></a>
+    <nav class="modes" aria-label="Studios"><a href="./">Photo</a><a href="./#batch" class="m-hide">Many photos</a><a href="photobooth.html">Photo booth</a><a href="darkroom.html" aria-current="page">Darkroom</a><a href="design.html">Design</a><a href="video.html">Video</a><a href="gif.html">Screen &amp; GIF</a><a href="pdf.html">PDF</a><a href="audio.html">Audio</a><a href="animate.html">Animate</a><a href="lesson.html">Lessons</a><a href="course.html">Course</a><a href="motion.html">Motion</a><a href="present.html">Present</a><a href="360.html">360°</a><a href="3d.html">3D</a></nav>
+    <span class="spacer"></span>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="wrap">
+      <div class="intro">
+        <h1>Darkroom</h1>
+        <p>Develop digital photos with the look of film. Pick a film stock, set the strength, grain, glow and vignette, then save at full size. Everything happens in your browser: your photos are never uploaded, and developing makes no network calls.</p>
+      </div>
+      <div class="handoff" id="handoff" hidden>
+        <span>A 360 photo is waiting from the 360 studio.</span>
+        <button class="btn" type="button" id="loadHandoff">Load it in the Darkroom</button>
+        <button class="btn" type="button" id="dismissHandoff">Not now</button>
+      </div>
+      <label class="drop" id="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg>
+        <strong id="dropTitle">Choose photos, or drop them here</strong><span>JPEG or PNG works best. Nikon JPEGs, phone photos and stitched 360 photos are all welcome. Add a whole roll at once if you like.</span><input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <div class="err" id="err" hidden></div>
+      <section class="work" id="work" hidden>
+        <div class="stage">
+          <div class="frame"><canvas id="view" width="800" height="600" aria-label="Preview of the developed photo"></canvas></div>
+          <div class="meta"><span class="nm" id="curName"></span><span class="dim" id="curDim"></span></div>
+          <p class="note" id="panoNote" hidden>This photo is twice as wide as it is tall, like a 360 photo. Film colour and grain work across the whole sphere. For 360 viewing, set Vignette to 0 so the top and bottom of the sphere stay even.</p>
+          <div class="compare">
+            <div class="row"><label for="compare">Compare with the original</label><input type="range" id="compare" min="0" max="100" value="0" aria-describedby="compareHelp"><button class="btn" type="button" id="holdCompare">Hold to see the original</button></div>
+            <p class="note" id="compareHelp">Slide to reveal the original photo from the left, or hold the button to see the whole original.</p>
+          </div>
+          <div class="roll" id="rollBox">
+            <div class="meta"><strong id="rollCount">0 photos on this roll</strong><span class="dim">The chosen film and settings apply to the whole roll.</span></div>
+            <ol id="roll" aria-label="Photos on this roll"></ol>
+          </div>
+        </div>
+        <aside class="panel" aria-label="Developing controls">
+          <div>
+            <span class="lbl" id="stockLbl">Film shelf</span>
+            <div class="shelf"><div class="stocks" id="stocks" role="group" aria-labelledby="stockLbl"></div></div>
+            <p class="note">Each canister shows your photo in that film. Pick one from the shelf to develop with it.</p>
+            <p class="note" id="stockNote" aria-live="polite"></p>
+          </div>
+          <div class="slider"><label for="strength">Film strength</label><output id="strengthOut" for="strength">100%</output><input type="range" id="strength" min="0" max="100" value="100"></div>
+          <div class="slider"><label for="grain">Grain</label><output id="grainOut" for="grain">0%</output><input type="range" id="grain" min="0" max="100" value="0"></div>
+          <div class="slider"><label for="halation">Halation glow</label><output id="halationOut" for="halation">0%</output><input type="range" id="halation" min="0" max="100" value="0"></div>
+          <div class="slider"><label for="vignette">Vignette</label><output id="vignetteOut" for="vignette">0%</output><input type="range" id="vignette" min="0" max="100" value="0"></div>
+          <p class="note">Choosing a film sets grain, glow and vignette to that film's starting settings. Adjust freely from there.</p>
+          <div class="lomo" aria-label="Lomography effects">
+            <div><h3>Lomography effects</h3><p class="note">Playful film-camera effects, applied on top of the chosen film and included in every download.</p></div>
+            <div class="sub">
+              <h4>Light leak</h4>
+              <div class="grid2">
+                <div><label class="lbl" for="leakType">Leak shape</label><select id="leakType"><option value="none" selected>No leak</option><option value="orange">Warm orange corner</option><option value="red">Red edge</option><option value="rainbow">Rainbow streak</option><option value="flare">White flare</option></select></div>
+                <div><label class="lbl" for="leakBlend">Blend</label><select id="leakBlend"><option value="screen" selected>Screen</option><option value="add">Add light</option><option value="overlay">Overlay</option></select></div>
+              </div>
+              <div class="slider"><label for="leakAmt">Leak strength</label><output id="leakAmtOut" for="leakAmt">60%</output><input type="range" id="leakAmt" min="0" max="100" value="60"></div>
+              <div class="slider"><label for="leakX">Leak position across</label><output id="leakXOut" for="leakX">88%</output><input type="range" id="leakX" min="0" max="100" value="88"></div>
+              <div class="slider"><label for="leakY">Leak position down</label><output id="leakYOut" for="leakY">12%</output><input type="range" id="leakY" min="0" max="100" value="12"></div>
+            </div>
+            <div class="sub">
+              <h4>Colour and lens play</h4>
+              <div class="slider"><label for="heavyVig">Heavy vignette</label><output id="heavyVigOut" for="heavyVig">0%</output><input type="range" id="heavyVig" min="0" max="100" value="0"></div>
+              <div class="slider"><label for="cross">Cross-process colour shift</label><output id="crossOut" for="cross">0%</output><input type="range" id="cross" min="0" max="100" value="0"></div>
+              <div class="slider"><label for="toy">Toy camera edge blur</label><output id="toyOut" for="toy">0%</output><input type="range" id="toy" min="0" max="100" value="0"></div>
+              <p class="note">Cross-process pushes shadows green and highlights yellow, like slide film developed in print chemicals. Toy camera keeps the centre sharp and softens the edges, with a slight colour fringe.</p>
+            </div>
+            <div class="sub">
+              <h4>Double exposure</h4>
+              <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="filebtn">Choose second photo<input type="file" id="secondFile" accept="image/jpeg,image/png,image/webp"></label><button class="btn" type="button" id="clearSecond" hidden>Remove second photo</button></div>
+              <p class="note" id="secondNote">No second photo yet. A second photo is blended into every photo on the roll.</p>
+              <div class="grid2">
+                <div><label class="lbl" for="deBlend">Blend</label><select id="deBlend"><option value="screen" selected>Screen (adds light)</option><option value="lighten">Lighten</option><option value="overlay">Overlay</option></select></div>
+                <div class="slider"><label for="deOpacity">Second photo strength</label><output id="deOpacityOut" for="deOpacity">50%</output><input type="range" id="deOpacity" min="0" max="100" value="50"></div>
+              </div>
+            </div>
+            <div class="sub">
+              <h4>Film frame and date stamp</h4>
+              <label class="check"><input type="checkbox" id="sprocket"> Sprocket-hole film frame</label>
+              <div><label class="lbl" for="edgeText">Frame edge text</label><input type="text" id="edgeText" maxlength="40" placeholder="Leave empty for the film name" autocomplete="off"></div>
+              <label class="check"><input type="checkbox" id="frameNumbers" checked> Add frame numbers (counting up across the roll)</label>
+              <p class="note">The frame adds a sprocket strip above and below the photo, so downloads come out taller than the original photo.</p>
+              <label class="check"><input type="checkbox" id="dateStamp"> Retro date stamp</label>
+              <div><label class="lbl" for="dateText">Date stamp text</label><input type="text" id="dateText" maxlength="24" autocomplete="off"></div>
+            </div>
+          </div>
+          <div><label class="lbl" for="quality">JPEG quality</label><select id="quality"><option value="0.92" selected>High (recommended)</option><option value="0.97">Maximum</option><option value="0.8">Smaller file</option></select></div>
+          <div class="acts">
+            <button class="btn primary block" type="button" id="downloadOne">Download this photo</button>
+            <button class="btn block" type="button" id="developRoll">Develop the whole roll (ZIP)</button>
+            <div class="row"><button class="btn" type="button" id="downloadEach">Download each photo</button><button class="btn" type="button" id="clearAll">Clear the roll</button></div>
+            <div class="bar" id="bar" hidden><i id="fillBar"></i></div>
+            <p class="note" id="status" aria-live="polite"></p>
+          </div>
+          <div class="credits">
+            <p>Film looks based on HaldCLUT film simulations by Pat David, Pavlov Dmitry and Michael Ezra, licensed CC BY-SA 4.0. Tables resampled to 33 point LUTs for web use; the resampled tables are shared under the same licence. See <a href="assets/luts/LICENSE.txt">assets/luts/LICENSE.txt</a>.</p>
+            <p>CineStill 800T is a procedural look made for this studio (tungsten colour balance with red halation), not a measured table. Grain, glow and vignette are procedural for every film.</p>
+            <p>Film names are trademarks of their owners, used here only to say which stock each look approximates. Little Light Lit is not affiliated with or endorsed by Kodak, Fujifilm or CineStill.</p>
+            <p>Saved JPEGs carry an honest digital source label (edited photo) and no camera or location data.</p>
+          </div>
+        </aside>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="assets/littlelightlit-ux.js"></script>
+<script src="assets/nav.js"></script>
+<script src="assets/handoff360.js"></script>
+<script src="assets/labels.js"></script>
+<script src="vendor/jszip/jszip.min.js"></script>
+<script src="assets/darkroom.js"></script>
+</body>
+</html>
