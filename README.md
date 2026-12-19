@@ -64,8 +64,8 @@ Each photo shows its new size before you download, one by one or all together as
 
 ## Photo booth
 1. **Snap:** choose 1 to 5 photos and a countdown (3, 5 or 10 seconds), then press the shutter or Space. A countdown, a soft flash and an optional shutter sound take each photo, and any photo can be retaken. The camera can be mirrored, and phones can switch between front and back cameras. No camera? Use up to five existing photos.
-2. **Remove the background (optional):** **Clean background** (step out of the frame, capture the empty scene, and whatever matches it is removed; best with a still camera and steady light) or **Green screen** (green or blue), with **Strength** and **Edge softness** sliders and a live preview. A small shader runs on your device’s graphics chip: no AI model, nothing downloaded. Removed areas show the strip’s background.
-3. **Style:** a look (colour, black and white, greyscale or sepia), a background (swatches, any colour or your own image), a layout (strip, row or grid), spacing, rounded corners, and a caption in clean, handwritten or classic lettering, with the date.
+2. **Remove the background (optional):** **Clean background** (step out of the frame, capture the empty scene, and whatever matches it is removed; best with a still camera and steady light) or **Green screen** (green or blue), with **Strength** and **Edge softness** sliders and a live preview. A small shader runs on your device’s graphics chip: no AI model, nothing downloaded. Removed areas show the strip’s background: a colour, an image, or a 360 photo backdrop.
+3. **Style:** a look (colour, black and white, greyscale or sepia), a background (swatches, any colour, your own image, or a **360 backdrop**), a layout (strip, row or grid), spacing, rounded corners, and a caption in clean, handwritten or classic lettering, with the date. A 360 backdrop can be a stitched 360 photo or a raw dual-lens Samsung Gear 360 photo, which is stitched in the booth; drag the preview or use the sliders to look around the scene behind your strip, and with background removal on, the live preview already shows you in it. **Panorama strip** steps each frame’s backdrop further around the scene, **Little planet frames** wrap the backdrop into little planets, and **Hide the bottom of the backdrop** applies the nadir patch chosen in the 360 studio (mirror fill by default) to cover hands and handles. **Open in 360 studio** sends the backdrop back for levelling, colour work and exports.
 4. **Share:** the phone’s share sheet, a PNG or JPG download, copy, or **Email it**.
 
 Each photo is 1200 × 900 pixels, so strips are sharp enough to print. The camera switches off when you leave the page, and your choices are remembered in the browser.
@@ -202,10 +202,12 @@ Zooming, interactive presentations, like Prezi and Genially.
 - **Sample tour:** a ready-made presentation with a menu, choose-your-path topics, pop-ups and zooming.
 
 ## 360°
-- **Open** stitched 360 photos and videos, or stitch raw dual-lens files (for example Samsung Gear 360).
-- **Adjust:** level the horizon, set the starting direction, colour controls and a vignette, and hide the tripod with a patch or your logo.
+- **Open** stitched 360 photos and videos, or stitch raw dual-lens files (for example Samsung Gear 360). Camera presets for the Samsung Gear 360 (2016), Gear 360 (2017) and generic dual-fisheye cameras set the lens angle, lens centres and seam; Gear 360 photos are recognised from the file and get their preset automatically, and sliders fine-tune lens angle, seam softness and seam position.
+- **Adjust:** level the horizon, set the starting direction, colour controls and a vignette.
+- **Hide the bottom (nadir):** covers hands, handles and tripods with mirror fill (the surrounding ground reflected into the bottom), a soft blur patch, a logo patch (the Little Light Lit logo, or your own) or a colour disc, with patch size and edge softness sliders; the patch is part of every view and export, including little planets and spin videos. Tip: hold the camera on a slim stick aligned under the lens axis and the stick hides in the stitch seam; the nadir patch covers hands and handles.
 - **Views:** 360, little planet, tunnel and flat.
 - **Save:** 360 photos with Facebook and Google metadata, pictures of the current view, spin-around and spinning-planet videos, 360 videos and flat videos of one view.
+- **Send to photo booth:** hands the 360 photo, with its nadir patch settings, to the photo booth studio as a backdrop; the photo stays on your device.
 
 ## 3D
 - **Shapes and text:** cubes, spheres, cylinders, cones, rings, panels and 3D text; open GLB, glTF, OBJ, STL and PLY files.
@@ -264,7 +266,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 ## Files
 - **Studio pages:** `index.html`, `photobooth.html`, `design.html`, `video.html`, `audio.html`, `animate.html`, `lesson.html`, `course.html`, `motion.html`, `present.html`, `360.html` and `3d.html`.
 - **Players:** `assets/course-player.js`, `assets/motion-player.js` and `assets/present-player.js`, used in Preview and inside every export, so what you preview is what others see.
-- **Shared code, styles and fonts:** `assets/` (`littlelightlit-ux.js`, `nav.js`, `compact.js`, `labels.js`, `lesson-player.js` and others, `littlelightlit.css` and the fonts).
+- **Shared code, styles and fonts:** `assets/` (`littlelightlit-ux.js`, `nav.js`, `compact.js`, `labels.js`, `lesson-player.js`, `handoff360.js` (the on-device 360 photo handoff between the 360 and photo booth studios) and others, `littlelightlit.css` and the fonts).
 - **Libraries:** `vendor/`.
 
 ## Licence
