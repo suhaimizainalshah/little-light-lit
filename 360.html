@@ -5,7 +5,7 @@
 <script>/* one-time move of settings and drafts saved under the old name (Booth) */try{for(let i=localStorage.length;i--;){const k=localStorage.key(i);if(k&&/^booth/.test(k)){const n=k.replace(/^booth/,"littlelightlit");if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)}}}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Little Light Lit 360°: view, stitch and edit 360 photos and videos</title>
-<meta name="description" content="Open 360° photos and videos from Samsung Gear 360, Insta360, Ricoh Theta, GoPro and phones. Stitch dual-lens files, level the horizon, adjust colour, make little planets and export. Free and private.">
+<meta name="description" content="Open 360° photos and videos from Samsung Gear 360, Insta360, Ricoh Theta, GoPro and phones. Stitch dual-lens files with Samsung Gear 360 presets, level the horizon, adjust colour, make little planets, export, or send a still to the photo booth as a 360 backdrop. Free and private.">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/littlelightlit.css">
@@ -43,9 +43,9 @@ details.sec .group{margin-top:.7rem}
     <main class="stage drop" id="stage">
       <section class="empty" id="empty">
         <h1>View, stitch and edit 360° photos and videos</h1>
-        <p>Level the horizon, fix colour, make little planets and export, for Samsung Gear 360, Insta360, Ricoh Theta, GoPro MAX and phone panoramas.</p>
+        <p>Level the horizon, fix colour, make little planets and export, for Samsung Gear 360, Insta360, Ricoh Theta, GoPro MAX and phone panoramas. Finished stills can go straight to the photo booth as a 360 backdrop.</p>
         <div class="row"><button class="btn primary" id="emptyOpen">Open a 360° photo or video</button></div>
-        <p class="note">Stitched 360 files (2:1, equirectangular) open directly. Raw dual-lens files, like Samsung Gear 360 originals, can be stitched here. Export Insta360 .insv and GoPro .360 files from the camera’s app first.</p>
+        <p class="note">Stitched 360 files (2:1, equirectangular) open directly. Raw dual-lens files, like Samsung Gear 360 originals, can be stitched here with camera presets, and Gear 360 photos are recognised from the file itself. Export Insta360 .insv and GoPro .360 files from the camera’s app first.</p>
       </section>
       <canvas id="gl" hidden aria-label="360 view. Drag to look around, scroll or pinch to zoom."></canvas>
       <span class="compass" id="compass" hidden></span>
@@ -68,14 +68,17 @@ details.sec .group{margin-top:.7rem}
         <p class="note" id="typeNote"></p>
       </div>
       <details class="sec" id="stitchSec" hidden open><summary>Stitching</summary><div class="group">
+        <span class="lbl" id="presetL">Camera preset</span>
+        <div class="chips" role="radiogroup" aria-labelledby="presetL"><button class="chip" data-preset="gear2016" aria-pressed="false">Samsung Gear 360 (2016)</button><button class="chip" data-preset="gear2017" aria-pressed="false">Samsung Gear 360 (2017)</button><button class="chip" data-preset="generic" aria-pressed="true">Generic dual fisheye</button></div>
         <div class="slider"><label for="s_fov">Lens angle</label><output></output><input type="range" id="s_fov" data-u="fov" min="170" max="230" step="0.5" value="195"></div>
         <div class="slider"><label for="s_rad">Lens size</label><output></output><input type="range" id="s_rad" data-u="rad" min="0.85" max="1.15" step="0.005" value="1"></div>
         <div class="slider"><label for="s_ox">Move lenses sideways</label><output></output><input type="range" id="s_ox" data-u="ox" min="-0.06" max="0.06" step="0.001" value="0"></div>
         <div class="slider"><label for="s_oy">Move lenses up or down</label><output></output><input type="range" id="s_oy" data-u="oy" min="-0.06" max="0.06" step="0.001" value="0"></div>
         <div class="slider"><label for="s_lrot">Turn lenses</label><output></output><input type="range" id="s_lrot" data-u="lrot" min="-180" max="180" step="1" value="0"></div>
         <div class="slider"><label for="s_blend">Seam softness</label><output></output><input type="range" id="s_blend" data-u="blend" min="0" max="12" step="0.5" value="4"></div>
+        <div class="slider"><label for="s_seam">Move seam sideways</label><output></output><input type="range" id="s_seam" data-u="seam" min="-30" max="30" step="0.5" value="0"></div>
         <label class="check"><input type="checkbox" id="s_swap">Swap front and back lenses</label>
-        <p class="note">Look along the seam at the sides of the view and nudge these until edges line up.</p>
+        <p class="note">Pick the camera preset first, then look along the seam at the sides of the view and nudge these until edges line up. Moving a slider turns the preset into your own settings.</p>
       </div></details>
       <details class="sec" open><summary>Level and direction</summary><div class="group">
         <div class="slider"><label for="s_yaw">Starting direction</label><output></output><input type="range" id="s_yaw" data-u="yaw" min="-180" max="180" step="1" value="0"></div>
@@ -91,11 +94,14 @@ details.sec .group{margin-top:.7rem}
         <div class="slider"><label for="s_vig">Vignette (views only)</label><output></output><input type="range" id="s_vig" data-u="vig" min="0" max="0.8" step="0.02" value="0"></div>
         <button class="btn" id="resetEdits">Reset all edits</button>
       </div></details>
-      <details class="sec" id="nadirSec"><summary>Hide the tripod</summary><div class="group">
-        <label class="check"><input type="checkbox" id="nadirOn">Cover the bottom of the 360 view</label>
-        <div class="slider"><label for="s_nsize">Patch size</label><output></output><input type="range" id="s_nsize" data-u="nadirSize" min="5" max="45" step="0.5" value="22"></div>
-        <div class="row2"><div class="field"><label for="nadirCol">Colour</label><input type="color" id="nadirCol" value="#1b1f24"></div><div class="field"><label>Logo</label><button class="btn" id="nadirLogo">Add a logo</button></div></div>
-        <p class="note">Use a square logo with a transparent background. It’s placed flat on the ground under the camera.</p>
+      <details class="sec" id="nadirSec"><summary>Hide the bottom (nadir)</summary><div class="group">
+        <span class="lbl" id="nadirL">Cover hands, handles and the tripod with</span>
+        <div class="chips" role="radiogroup" aria-labelledby="nadirL"><button class="chip" data-nadir="0" aria-pressed="true">Off</button><button class="chip" data-nadir="1" aria-pressed="false">Mirror fill</button><button class="chip" data-nadir="2" aria-pressed="false">Soft blur patch</button><button class="chip" data-nadir="3" aria-pressed="false">Logo patch</button><button class="chip" data-nadir="4" aria-pressed="false">Colour disc</button></div>
+        <div class="slider"><label for="s_nsize">Patch size</label><output></output><input type="range" id="s_nsize" data-u="nadirSize" min="10" max="40" step="0.5" value="22"></div>
+        <div class="slider"><label for="s_nfeather">Edge softness</label><output></output><input type="range" id="s_nfeather" data-u="nadirFeather" min="0" max="15" step="0.5" value="4"></div>
+        <div class="row2"><div class="field"><label for="nadirCol">Disc colour</label><input type="color" id="nadirCol" value="#1b1f24"></div><div class="field"><label>Logo</label><button class="btn" id="nadirLogo">Use your logo</button></div></div>
+        <p class="note">Mirror fill reflects the ground around the patch into the bottom, which hides most handles well. The logo patch uses the Little Light Lit logo unless you add your own square logo with a transparent background. The patch is part of every view and export, including little planets and spin videos.</p>
+        <p class="note">Tip: hold the camera on a slim stick aligned under the lens axis and the stick hides in the stitch seam; the nadir patch covers hands and handles.</p>
       </div></details>
       <details class="sec" id="trimSec" hidden><summary>Trim video</summary><div class="group">
         <div class="row2"><div class="field"><label for="tIn">Start (s)</label><input type="number" id="tIn" min="0" step="0.1" value="0"></div><div class="field"><label for="tOut">End (s)</label><input type="number" id="tOut" min="0" step="0.1" value="0"></div></div>
@@ -116,6 +122,8 @@ details.sec .group{margin-top:.7rem}
           <button class="btn" id="saveFrame">Save this frame as a 360 photo</button>
           <p class="note">Videos export in real time. For YouTube 360, run the file through Google’s free Spatial Media Metadata Injector before uploading.</p>
         </div>
+        <button class="btn" id="toBooth">Send to photo booth</button>
+        <p class="note">Sends this 360 photo (or the current video frame) to the photo booth studio, where it becomes the backdrop behind your strip. The photo stays on this device.</p>
       </div>
     </section></aside>
   </div>
@@ -127,6 +135,7 @@ details.sec .group{margin-top:.7rem}
 <script src="assets/littlelightlit-ux.js"></script>
 <script src="assets/compact.js" data-app="littlelightlit"></script>
 <script src="assets/nav.js"></script>
+<script src="assets/handoff360.js"></script>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js" } }</script>
 <script type="module">
@@ -144,9 +153,9 @@ const frag = `
 precision highp float;
 uniform sampler2D src; uniform int srcType; uniform int mode; uniform vec2 res;
 uniform float camYaw, camPitch, fovY, planetZoom;
-uniform mat3 edit; uniform float fov, rad, ox, oy, lrot, blend; uniform bool swapL;
+uniform mat3 edit; uniform float fov, rad, ox, oy, lrot, blend, seam; uniform float oxF, oyF, oxB, oyB; uniform bool swapL;
 uniform float bri, con, sat, temp, vig;
-uniform bool nadirOn, nadirTexOn; uniform float nadirSize; uniform vec3 nadirCol; uniform sampler2D nadirTex;
+uniform int nadirMode; uniform bool nadirTexOn; uniform float nadirSize, nadirFeather; uniform vec3 nadirCol; uniform sampler2D nadirTex;
 varying vec2 vUv;
 const float PI = 3.14159265359;
 vec3 rotY(vec3 d, float a){ float c=cos(a), s=sin(a); return vec3(c*d.x + s*d.z, d.y, -s*d.x + c*d.z); }
@@ -158,30 +167,59 @@ vec4 lens(vec3 d, bool back){
   float ph = atan(p.y, p.x) + radians(lrot);
   float r = th / radians(fov*0.5);
   bool right = back != swapL;
-  vec2 c = vec2((right ? 0.75 : 0.25) + ox, 0.5 + oy);
+  vec2 c = vec2((right ? 0.75 : 0.25) + ox + (back ? oxB : oxF), 0.5 + oy + (back ? oyB : oyF));
   vec2 uv = c + vec2(cos(ph)*r*0.25*rad, sin(ph)*r*0.5*rad);
   float ok = r <= 1.0 ? 1.0 : 0.0;
   return vec4(texture2D(src, uv).rgb * ok, ok);
 }
-vec3 sampleDir(vec3 d0){
-  vec3 d = normalize(edit * d0);
-  if (nadirOn) {
-    float ang = degrees(acos(clamp(-d0.y, -1., 1.)));
-    if (ang < nadirSize) {
-      if (nadirTexOn) { vec2 uv = vec2(d0.x, -d0.z) / sin(radians(nadirSize)) * 0.5 + 0.5; vec4 t = texture2D(nadirTex, uv); return mix(nadirCol, t.rgb, t.a); }
-      return nadirCol;
-    }
-  }
+vec3 sampleScene(vec3 d){
   if (srcType == 0) {
     float lon = atan(d.x, -d.z), lat = asin(clamp(d.y,-1.,1.));
     return texture2D(src, vec2(lon/(2.*PI) + 0.5, 0.5 + lat/PI)).rgb;
   }
-  float th = degrees(acos(clamp(-d.z, -1., 1.)));
+  vec3 ds = rotY(d, radians(seam));
+  float th = degrees(acos(clamp(-ds.z, -1., 1.)));
   float w = smoothstep(90. + blend + 0.001, 90. - blend, th);
-  vec4 f = lens(d, false), b = lens(d, true);
+  vec4 f = lens(ds, false), b = lens(ds, true);
   float wf = w * f.a, wb = (1.-w) * b.a; float s = wf + wb;
   if (s < 0.001) return f.a > 0. ? f.rgb : b.rgb;
   return (f.rgb*wf + b.rgb*wb) / s;
+}
+/* Nadir patch: hides hands, handles and tripods at the bottom of the sphere.
+   Runs on the viewing direction before sampling, so every view and export
+   (360 view, little planet, flat, spin videos) inherits the same patch. */
+vec3 sampleDir(vec3 d0){
+  vec3 scene = sampleScene(normalize(edit * d0));
+  if (nadirMode == 0) return scene;
+  float ang = degrees(acos(clamp(-d0.y, -1., 1.)));
+  if (ang >= nadirSize + nadirFeather) return scene;
+  float t = nadirFeather > 0.01 ? smoothstep(nadirSize + nadirFeather, nadirSize - nadirFeather, ang) : (ang < nadirSize ? 1.0 : 0.0);
+  if (t <= 0.001) return scene;
+  vec3 cap;
+  if (nadirMode == 1) {
+    /* Mirror fill: reflect the direction across the patch edge, keeping its
+       compass bearing, so the surrounding ground folds into the cap. */
+    float a2 = radians(2.0 * nadirSize - ang);
+    vec3 h = normalize(vec3(d0.x, 0., d0.z) + vec3(0.0001, 0., 0.));
+    vec3 dm = vec3(h.x * sin(a2), -cos(a2), h.z * sin(a2));
+    cap = sampleScene(normalize(edit * dm));
+  } else if (nadirMode == 2) {
+    /* Soft blur patch: average a ring of samples just outside the cap edge. */
+    vec3 acc = vec3(0.); float ea = radians(nadirSize + nadirFeather + 2.0);
+    for (int i = 0; i < 8; i++) {
+      float ph = float(i) * PI / 4.0;
+      vec3 dr = vec3(sin(ea) * cos(ph), -cos(ea), sin(ea) * sin(ph));
+      acc += sampleScene(normalize(edit * dr));
+    }
+    cap = acc / 8.0;
+  } else if (nadirMode == 3 && nadirTexOn) {
+    vec2 uv = vec2(d0.x, -d0.z) / sin(radians(nadirSize)) * 0.5 + 0.5;
+    vec4 tx = texture2D(nadirTex, uv);
+    cap = mix(nadirCol, tx.rgb, tx.a);
+  } else {
+    cap = nadirCol;
+  }
+  return mix(scene, cap, t);
 }
 void main(){
   vec2 q = vUv*2. - 1.; vec3 d;
@@ -211,9 +249,9 @@ const MAXT = renderer ? renderer.capabilities.maxTextureSize : 4096;
 const U = {
   src: { value: null }, srcType: { value: 0 }, mode: { value: 0 }, res: { value: new THREE.Vector2(1, 1) },
   camYaw: { value: 0 }, camPitch: { value: 0 }, fovY: { value: THREE.MathUtils.degToRad(75) }, planetZoom: { value: 3 },
-  edit: { value: new THREE.Matrix3() }, fov: { value: 195 }, rad: { value: 1 }, ox: { value: 0 }, oy: { value: 0 }, lrot: { value: 0 }, blend: { value: 4 }, swapL: { value: false },
+  edit: { value: new THREE.Matrix3() }, fov: { value: 195 }, rad: { value: 1 }, ox: { value: 0 }, oy: { value: 0 }, lrot: { value: 0 }, blend: { value: 4 }, seam: { value: 0 }, oxF: { value: 0 }, oyF: { value: 0 }, oxB: { value: 0 }, oyB: { value: 0 }, swapL: { value: false },
   bri: { value: 0 }, con: { value: 1 }, sat: { value: 1 }, temp: { value: 0 }, vig: { value: 0 },
-  nadirOn: { value: false }, nadirTexOn: { value: false }, nadirSize: { value: 22 }, nadirCol: { value: new THREE.Color("#1b1f24") }, nadirTex: { value: null },
+  nadirMode: { value: 0 }, nadirTexOn: { value: false }, nadirSize: { value: 22 }, nadirFeather: { value: 4 }, nadirCol: { value: new THREE.Color("#1b1f24") }, nadirTex: { value: null },
 };
 const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: vert, fragmentShader: frag });
 const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
@@ -262,7 +300,16 @@ async function open(f) {
   } catch (e) { console.error(e); return toast("This file can’t be opened here. Try a JPG photo or an MP4 (H.264) video.", 5000); }
   U.src.value?.dispose?.(); U.src.value = SRC.tex;
   const ratio = SRC.w / SRC.h, fish = Math.abs(ratio - 2) < .05 && looksFisheye(SRC.el);
-  setType(fish ? 1 : 0, true);
+  let gearNote = "";
+  if (SRC.kind === "image" && window.Handoff360) {
+    const ex = await Handoff360.readExif(f), preset = Handoff360.gearPreset(ex);
+    if (preset) {
+      applyPreset(preset);
+      const label = preset === "gear2017" ? "Samsung Gear 360 (2017)" : "Samsung Gear 360 (2016)";
+      gearNote = fish ? `This photo says it is from a ${label}, so that stitching preset is on. Nudge the sliders if the seam needs it.` : `This photo says it is from a ${label} and looks already stitched, so no stitching is needed. The ${label} preset is ready under “Two lenses” if you need it.`;
+    }
+  }
+  setType(fish ? 1 : 0, true, gearNote);
   $("#srcInfo").textContent = `${SRC.name} · ${SRC.w} × ${SRC.h}${Math.abs(ratio - 2) > .05 ? " (not 2:1, may look stretched)" : ""}`;
   $("#empty").hidden = true; cvs.hidden = false; $("#viewbar").hidden = false; $("#compass").hidden = false; $("#typeGroup").hidden = false; $("#exportGroup").hidden = false;
   const vid = SRC.kind === "video"; $("#vidbar").hidden = !vid; $("#trimSec").hidden = !vid; $("#photoExports").hidden = vid; $("#videoExports").hidden = !vid;
@@ -276,23 +323,45 @@ function looksFisheye(el) {
   const corners = [L(1, 1), L(62, 1), L(1, 30), L(62, 30), L(31, 1), L(32, 30), L(33, 1), L(31, 30)].reduce((a, b) => a + b) / 8;
   const centres = (L(16, 16) + L(48, 16)) / 2; return corners < 18 && centres > corners + 25;
 }
-function setType(t, auto) {
+function setType(t, auto, note) {
   U.srcType.value = t; $$("[data-type]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.type === t)); $("#stitchSec").hidden = t !== 1;
-  $("#typeNote").textContent = t === 1 ? (auto ? "Two round lens images found, so Little Light Lit is stitching them for you." : "Stitching two round lens images into one 360 view.") : "A standard 2:1 360 image (equirectangular).";
+  $("#typeNote").textContent = note || (t === 1 ? (auto ? "Two round lens images found, so Little Light Lit is stitching them for you." : "Stitching two round lens images into one 360 view.") : "A standard 2:1 360 image (equirectangular).");
   render();
 }
+/* Camera presets: lens angle, lens size, per-lens centre offsets and seam settings.
+   Gear 360 originals are two fisheye circles side by side; the offsets are small
+   starting nudges, and the sliders below fine-tune from there. */
+const PRESETS = {
+  gear2016: { fov: 195, rad: 0.99, ox: 0, oy: 0, oxF: 0.001, oyF: -0.001, oxB: -0.001, oyB: 0.001, blend: 4, seam: 0 },
+  gear2017: { fov: 194, rad: 1.005, ox: 0, oy: 0, oxF: -0.001, oyF: 0.001, oxB: 0.001, oyB: -0.001, blend: 5, seam: 0 },
+  generic: { fov: 195, rad: 1, ox: 0, oy: 0, oxF: 0, oyF: 0, oxB: 0, oyB: 0, blend: 4, seam: 0 },
+};
+let applyingPreset = false;
+function applyPreset(name) {
+  const p = PRESETS[name]; if (!p) return;
+  applyingPreset = true;
+  for (const [k, v] of Object.entries(p)) {
+    U[k].value = v;
+    const s = document.querySelector(`#stitchSec input[data-u="${k}"]`);
+    if (s) { s.value = v; s.dispatchEvent(new Event("input")); }
+  }
+  applyingPreset = false;
+  $$("[data-preset]").forEach(b => b.setAttribute("aria-pressed", b.dataset.preset === name));
+  render();
+}
+$$("[data-preset]").forEach(b => (b.onclick = () => applyPreset(b.dataset.preset)));
 $$("[data-type]").forEach(b => (b.onclick = () => setType(+b.dataset.type)));
 
 /* ---------- Controls ---------- */
 $$("#pane input[type=range]").forEach(i => {
   const out = i.closest(".slider")?.querySelector("output");
-  const show = () => { const v = +i.value, u = i.dataset.u; if (out) out.textContent = ["fov", "lrot", "yaw", "pitch", "roll"].includes(u) ? `${v}°` : ["ox", "oy"].includes(u) ? (v * 100).toFixed(1) : ["bri"].includes(u) ? (v > 0 ? "+" : "") + Math.round(v * 100) : ["con", "sat", "rad"].includes(u) ? Math.round(v * 100) + "%" : u === "nadirSize" ? `${v}°` : ["temp", "vig"].includes(u) ? Math.round(v * 100) : v; };
-  i.addEventListener("input", () => { const u = i.dataset.u, v = +i.value; if (u in E) { E[u] = v; updateEdit(); } else { U[u].value = v; render(); } show(); });
+  const show = () => { const v = +i.value, u = i.dataset.u; if (out) out.textContent = ["fov", "lrot", "yaw", "pitch", "roll", "seam"].includes(u) ? `${v}°` : ["ox", "oy"].includes(u) ? (v * 100).toFixed(1) : ["bri"].includes(u) ? (v > 0 ? "+" : "") + Math.round(v * 100) : ["con", "sat", "rad"].includes(u) ? Math.round(v * 100) + "%" : ["nadirSize", "nadirFeather"].includes(u) ? `${v}°` : ["temp", "vig"].includes(u) ? Math.round(v * 100) : v; };
+  i.addEventListener("input", () => { const u = i.dataset.u, v = +i.value; if (u in E) { E[u] = v; updateEdit(); } else { U[u].value = v; render(); } if (!applyingPreset && i.closest("#stitchSec")) $$("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false")); show(); });
   i.addEventListener("dblclick", () => { i.value = i.defaultValue; i.dispatchEvent(new Event("input")); });
   show();
 });
 $("#s_swap").onchange = e => { U.swapL.value = e.target.checked; render(); };
-$("#resetEdits").onclick = () => { $$("#pane input[type=range]").forEach(i => { i.value = i.defaultValue; i.dispatchEvent(new Event("input")); }); $("#s_swap").checked = false; U.swapL.value = false; U.nadirOn.value = false; $("#nadirOn").checked = false; render(); };
+$("#resetEdits").onclick = () => { $$("#pane input[type=range]").forEach(i => { i.value = i.defaultValue; i.dispatchEvent(new Event("input")); }); $("#s_swap").checked = false; U.swapL.value = false; setNadirMode(0); $("#nadirCol").value = "#1b1f24"; U.nadirCol.value.set("#1b1f24"); applyPreset("generic"); render(); };
 $("#useView").onclick = () => { const y = clamp(Math.round(-THREE.MathUtils.radToDeg(V.yaw) + E.yaw), -180, 180); const s = $("#s_yaw"); s.value = ((y + 540) % 360) - 180; V.yaw = 0; V.pitch = 0; s.dispatchEvent(new Event("input")); toast("Saved files will now start facing this way"); };
 $$("[data-mode]").forEach(b => (b.onclick = () => { U.mode.value = +b.dataset.mode === 2 ? 3 : +b.dataset.mode; if (+b.dataset.mode === 4) V.zoom = Math.max(V.zoom, 3); $$("[data-mode]").forEach(x => x.setAttribute("aria-pressed", x === b)); flat = +b.dataset.mode === 2; render(); }));
 let flat = false;
@@ -354,6 +423,19 @@ async function savePano(nameSuffix = "-360") {
 }
 $("#savePano").onclick = () => savePano();
 $("#saveFrame").onclick = () => { fillSizes(); savePano("-frame-360"); };
+/* Hand the stitched 360 photo to the photo booth studio (kept on this device). */
+$("#toBooth").onclick = async () => {
+  if (!SRC || !window.Handoff360) return;
+  const w = Math.min(4096, MAXT), h = w / 2;
+  /* Send the photo without the patch baked in; the settings travel with it
+     so the photo booth can apply, or switch off, the same patch. */
+  const keepMode = U.nadirMode.value; U.nadirMode.value = 0;
+  const c = renderToPixels(w, h, 2);
+  U.nadirMode.value = keepMode; render();
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
+  try { await Handoff360.put(blob, { name: `${base()}-360.jpg`, nadir: nadirSettings() }); count("p360_to_booth"); location.href = "photobooth.html?from=360"; }
+  catch (e) { console.error(e); toast("The photo could not be handed over. Save the 360 photo instead, then open it in the photo booth."); }
+};
 $("#saveView").onclick = async () => {
   const k = 2, w = Math.round(cvs.clientWidth * k), h = Math.round(cvs.clientHeight * k), m = U.mode.value === 3 ? 2 : U.mode.value;
   const c = renderToPixels(Math.min(w, 4096), Math.min(h, 4096), m); c.toBlob(b => { download(b, `${base()}-${m === 1 ? "little-planet" : m === 4 ? "tunnel" : m === 2 ? "flat" : "view"}.jpg`); count("p360_saves"); toast("Picture saved"); }, "image/jpeg", .92);
@@ -396,11 +478,22 @@ async function saveVideo(kind) {
 $("#saveVid360").onclick = () => saveVideo("360");
 $("#saveVidFlat").onclick = () => saveVideo("flat");
 $("#tIn").onchange = $("#tOut").onchange = () => { const v = SRC.el, a = clamp(+$("#tIn").value, 0, v.duration), b = clamp(+$("#tOut").value, a + .5, v.duration); $("#tIn").value = a.toFixed(1); $("#tOut").value = b.toFixed(1); v.currentTime = a; };
-/* tripod patch */
-$("#nadirOn").onchange = e => { U.nadirOn.value = e.target.checked; render(); };
+/* nadir patch: hide hands, handles and tripods at the bottom */
+function setNadirMode(m) { U.nadirMode.value = m; $$("[data-nadir]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.nadir === m)); render(); }
+$$("[data-nadir]").forEach(b => (b.onclick = () => setNadirMode(+b.dataset.nadir)));
 $("#nadirCol").oninput = e => { U.nadirCol.value.set(e.target.value); render(); };
 $("#nadirLogo").onclick = () => { $("#logoIn").value = ""; $("#logoIn").click(); };
-$("#logoIn").onchange = () => { const f = $("#logoIn").files[0]; if (!f) return; const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.needsUpdate = true; t.colorSpace = THREE.NoColorSpace; U.nadirTex.value?.dispose?.(); U.nadirTex.value = t; U.nadirTexOn.value = true; U.nadirOn.value = true; $("#nadirOn").checked = true; render(); toast("Logo added to the bottom of the view"); }; img.src = URL.createObjectURL(f); };
+$("#logoIn").onchange = () => { const f = $("#logoIn").files[0]; if (!f) return; const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.needsUpdate = true; t.colorSpace = THREE.NoColorSpace; U.nadirTex.value?.dispose?.(); U.nadirTex.value = t; U.nadirTexOn.value = true; setNadirMode(3); toast("Your logo now covers the bottom of the view"); }; img.src = URL.createObjectURL(f); };
+/* The logo patch starts with the Little Light Lit logo disc. */
+{ const img = new Image(); img.onload = () => { if (U.nadirTexOn.value) return; const t = new THREE.Texture(img); t.needsUpdate = true; t.colorSpace = THREE.NoColorSpace; U.nadirTex.value = t; U.nadirTexOn.value = true; render(); }; img.src = "assets/logo.png"; }
+const nadirSettings = () => ({ mode: U.nadirMode.value, size: U.nadirSize.value, feather: U.nadirFeather.value, colour: $("#nadirCol").value });
+function applyNadirSettings(n) {
+  if (!n) return;
+  setNadirMode([0, 1, 2, 3, 4].includes(+n.mode) ? +n.mode : 0);
+  for (const [id, v] of [["s_nsize", n.size], ["s_nfeather", n.feather]]) { const s = document.getElementById(id); if (s && isFinite(+v)) { s.value = +v; s.dispatchEvent(new Event("input")); } }
+  if (n.colour) { $("#nadirCol").value = n.colour; U.nadirCol.value.set(n.colour); }
+  render();
+}
 /* spin videos from a 360 photo */
 async function spinVideo(mode) {
   if (!window.MediaRecorder) return toast("This browser can’t record video. Try Chrome, Edge or Firefox.");
@@ -430,6 +523,16 @@ $("#spinFlat").onclick = () => spinVideo(0);
 $("#spinPlanet").onclick = () => spinVideo(1);
 try { if (!sessionStorage.getItem("littlelightlit-360-visit")) { sessionStorage.setItem("littlelightlit-360-visit", "1"); count("p360_visits"); } } catch {}
 applyView(); updateEdit();
+/* Pick up a 360 backdrop sent from the photo booth. */
+if (new URLSearchParams(location.search).get("from") === "booth" && window.Handoff360) {
+  Handoff360.get().then(async rec => {
+    if (!rec) return;
+    await Handoff360.clear().catch(() => {});
+    await open(new File([rec.blob], rec.name || "360-backdrop.jpg", { type: "image/jpeg" }));
+    applyNadirSettings(rec.nadir);
+    toast("360 backdrop loaded from the photo booth");
+  }).catch(() => {});
+}
 </script>
 </body>
 </html>

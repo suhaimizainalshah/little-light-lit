@@ -5,7 +5,7 @@
 <script>/* one-time move of settings and drafts saved under the old name (Booth) */try{for(let i=localStorage.length;i--;){const k=localStorage.key(i);if(k&&/^booth/.test(k)){const n=k.replace(/^booth/,"littlelightlit");if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)}}}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Little Light Lit Photo booth: snap a photo strip online</title>
-<meta name="description" content="Take photos with your camera, use your own, or mix both, then reorder and crop them into a classic photo booth strip in colour, black and white, greyscale or sepia, on any background. Free, and your photos never leave your device.">
+<meta name="description" content="Take photos with your camera, use your own, or mix both, then reorder and crop them into a classic photo booth strip in colour, black and white, greyscale or sepia, on a colour, image or 360 photo backdrop. Free, and your photos never leave your device.">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/littlelightlit.css">
@@ -39,6 +39,8 @@
 .sw{display:flex;flex-wrap:wrap;gap:.45rem}.sw button{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);cursor:pointer}.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--accent)}
 .sw label{position:relative;width:34px;height:34px;border-radius:50%;border:2px dashed var(--line);display:grid;place-items:center;cursor:pointer;overflow:hidden;font-weight:800;color:var(--muted)}.sw label input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .big{width:100%;min-height:48px;font-size:1rem}
+.b360prev{width:100%;aspect-ratio:4/3;border-radius:10px;border:1px solid var(--line);display:block;touch-action:none;cursor:grab;background:#111}
+.b360prev.grabbing{cursor:grabbing}
 .camerr{max-width:460px;text-align:center;padding:1.2rem}
 @media (max-width:720px){.cam{width:100%;border-radius:14px}.camwrap{padding:10px}.shutter{width:68px;height:68px}}
 .shots{display:grid;gap:.45rem}
@@ -87,11 +89,13 @@
 </div>
 <input type="file" id="photoIn" accept="image/*" multiple hidden>
 <input type="file" id="bgIn" accept="image/*" hidden>
+<input type="file" id="bg360In" accept="image/*" hidden>
 <div class="toast" id="toast" role="status"></div>
 <script src="assets/littlelightlit-ux.js"></script>
 <script src="assets/labels.js"></script>
 <script src="assets/compact.js" data-app="littlelightlit"></script>
 <script src="assets/nav.js"></script>
+<script src="assets/handoff360.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -103,9 +107,11 @@ try { if (!sessionStorage.getItem("littlelightlit-strip-visit")) { sessionStorag
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ---------- State ---------- */
-const S = { key: "off", keyThr: 0.14, keySoft: 0.1, keyScreen: "green", n: 4, timer: 3, mirror: true, sound: true, facing: "user", shots: [], look: "color", bg: "#FFFFFF", bgImg: null, layout: "strip", gap: 40, round: true, caption: "", date: true, font: "sans" };
+const S = { key: "off", keyThr: 0.14, keySoft: 0.1, keyScreen: "green", n: 4, timer: 3, mirror: true, sound: true, facing: "user", shots: [], look: "color", bg: "#FFFFFF", bgImg: null, bgMode: "colour", b360yaw: 0, b360pitch: 0, b360fov: 75, panoStrip: false, planetFrames: false, layout: "strip", gap: 40, round: true, caption: "", date: true, font: "sans" };
 try { Object.assign(S, JSON.parse(localStorage.getItem("littlelightlit-strip-prefs") || "{}"), { shots: [], bgImg: null }); } catch {}
 const savePrefs = () => { try { const { shots, bgImg, ...p } = S; localStorage.setItem("littlelightlit-strip-prefs", JSON.stringify(p)); } catch {} };
+let BG360 = null; // { canvas, name, ver } stitched equirectangular backdrop, kept in memory only
+const use360 = () => S.bgMode === "360" && !!BG360;
 let step = "snap", stream = null, running = false, cancel = false, cams = [];
 const PW = 1200, PH = 900; // each photo is captured at 1200 × 900 (4:3)
 /* Each shot keeps its full source picture, so its crop can be chosen and changed later.
@@ -199,7 +205,7 @@ function keyPreview() {
   if (!keyOn() || !stream) { if (pv) pv.hidden = true; return; }
   pv.hidden = false; const x = pv.getContext("2d"), small = plate ? scaled(plate, 480, 360) : null;
   const tick = () => { if (!keyOn() || !stream || $("#camView").hidden) { pv.hidden = true; return; }
-    const f = rawGrab(480, 360); if (f) { const k = KEY.apply(f, small, keyOpts()); x.fillStyle = S.bg; x.fillRect(0, 0, 480, 360); if (S.bgImg) x.drawImage(S.bgImg, 0, 0, 480, 360); if (k) x.drawImage(k, 0, 0); }
+    const f = rawGrab(480, 360); if (f) { const k = KEY.apply(f, small, keyOpts()); x.fillStyle = S.bg; x.fillRect(0, 0, 480, 360); const bd = use360() ? renderBackdrop(480, 360, S.b360yaw, S.planetFrames) : null; if (bd) x.drawImage(bd, 0, 0); else if (S.bgMode === "image" && S.bgImg) x.drawImage(S.bgImg, 0, 0, 480, 360); if (k) x.drawImage(k, 0, 0); }
     keyRaf = requestAnimationFrame(tick); };
   tick();
 }
@@ -277,6 +283,169 @@ function applyLook(src, look) {
   x.putImageData(d, 0, 0); return c;
 }
 
+/* ---------- 360 backdrop ----------
+   A stitched 360 photo (equirectangular) becomes the strip background.
+   Raw dual-lens photos, such as Samsung Gear 360 originals, are stitched
+   here first with the same maths as the 360 studio. Viewpoint crops and
+   little planets are rendered on this device; nothing is uploaded. */
+const GEAR360 = {
+  gear2016: { fov: 195, rad: 0.99, oxF: 0.001, oyF: -0.001, oxB: -0.001, oyB: 0.001, blend: 4 },
+  gear2017: { fov: 194, rad: 1.005, oxF: -0.001, oyF: 0.001, oxB: 0.001, oyB: -0.001, blend: 5 },
+  generic: { fov: 195, rad: 1, oxF: 0, oyF: 0, oxB: 0, oyB: 0, blend: 4 },
+};
+const D2R = Math.PI / 180;
+function looksDualFisheye(bmp) {
+  const c = document.createElement("canvas"); c.width = 64; c.height = 32; const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, 64, 32);
+  const d = x.getImageData(0, 0, 64, 32).data, L = (px, py) => { const i = (py * 64 + px) * 4; return (d[i] + d[i + 1] + d[i + 2]) / 3; };
+  const corners = [L(1, 1), L(62, 1), L(1, 30), L(62, 30), L(31, 1), L(32, 30), L(33, 1), L(31, 30)].reduce((a, b) => a + b) / 8;
+  return corners < 18 && (L(16, 16) + L(48, 16)) / 2 > corners + 25;
+}
+function samplePx(d, w, h, u, v) { // bilinear sample, wraps sideways
+  u = ((u % w) + w) % w; v = v < 0 ? 0 : v > h - 1 ? h - 1 : v;
+  const x0 = Math.floor(u), y0 = Math.floor(v), x1 = (x0 + 1) % w, y1 = Math.min(h - 1, y0 + 1), fx = u - x0, fy = v - y0, o = [];
+  for (let ch = 0; ch < 3; ch++) {
+    const a = d[(y0 * w + x0) * 4 + ch], b = d[(y0 * w + x1) * 4 + ch], c2 = d[(y1 * w + x0) * 4 + ch], e = d[(y1 * w + x1) * 4 + ch];
+    o[ch] = a + (b - a) * fx + (c2 - a) * fy + (a - b - c2 + e) * fx * fy;
+  }
+  return o;
+}
+function stitchDualFisheye(bmp, P) {
+  const sw = Math.min(4096, bmp.width), sh = Math.round(sw * bmp.height / bmp.width);
+  const sc = document.createElement("canvas"); sc.width = sw; sc.height = sh; sc.getContext("2d").drawImage(bmp, 0, 0, sw, sh);
+  const sd = sc.getContext("2d").getImageData(0, 0, sw, sh).data;
+  const W = Math.min(4096, sw), H = W / 2, out = document.createElement("canvas"); out.width = W; out.height = H;
+  const ox2 = out.getContext("2d"), img = ox2.createImageData(W, H), od = img.data, half = P.fov * D2R / 2;
+  const lens = (dx, dy, dz, back) => {
+    const th = Math.acos(Math.max(-1, Math.min(1, back ? dz : -dz)));
+    const px = back ? -dx : dx, ph = Math.atan2(dy, px), r = th / half;
+    if (r > 1) return null;
+    const cu = ((back ? 0.75 : 0.25) + (back ? P.oxB : P.oxF)) * sw, cv = (0.5 + (back ? P.oyB : P.oyF)) * sh;
+    return samplePx(sd, sw, sh, cu + Math.cos(ph) * r * 0.25 * P.rad * sw, cv - Math.sin(ph) * r * 0.5 * P.rad * sh);
+  };
+  for (let y = 0; y < H; y++) {
+    const lat = (0.5 - (y + 0.5) / H) * Math.PI;
+    for (let x = 0; x < W; x++) {
+      const lon = ((x + 0.5) / W - 0.5) * 2 * Math.PI;
+      const dx = Math.cos(lat) * Math.sin(lon), dy = Math.sin(lat), dz = -Math.cos(lat) * Math.cos(lon);
+      const thF = Math.acos(Math.max(-1, Math.min(1, -dz))) / D2R;
+      let w = (90 + P.blend - thF) / (2 * P.blend + 0.001); w = w < 0 ? 0 : w > 1 ? 1 : w; w = w * w * (3 - 2 * w);
+      const f = lens(dx, dy, dz, false), b = lens(dx, dy, dz, true), i = (y * W + x) * 4;
+      const wf = f ? w : 0, wb = b ? 1 - w : 0, s = wf + wb;
+      if (!s) { od[i + 3] = 255; continue; }
+      for (let ch = 0; ch < 3; ch++) od[i + ch] = ((f ? f[ch] * wf : 0) + (b ? b[ch] * wb : 0)) / s;
+      od[i + 3] = 255;
+    }
+  }
+  ox2.putImageData(img, 0, 0); return out;
+}
+const backdropCache = new Map();
+function renderBackdrop(w, h, yawDeg, planet) {
+  if (!BG360) return null;
+  const key = [BG360.ver, w, h, Math.round(yawDeg * 2), Math.round(S.b360pitch * 2), Math.round(S.b360fov), planet ? 1 : 0].join("|");
+  if (backdropCache.has(key)) return backdropCache.get(key);
+  const src = BG360.canvas, sd = src.getContext("2d").getImageData(0, 0, src.width, src.height).data, sw = src.width, sh = src.height;
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const ox2 = out.getContext("2d"), img = ox2.createImageData(w, h), od = img.data;
+  const yaw = yawDeg * D2R, pitch = S.b360pitch * D2R, t = Math.tan(S.b360fov * D2R / 2), asp = w / h, zoom = 3 * 75 / S.b360fov;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  for (let y = 0; y < h; y++) {
+    const ny = 1 - (y + 0.5) / h * 2;
+    for (let x = 0; x < w; x++) {
+      const nx = (x + 0.5) / w * 2 - 1; let dx, dy, dz;
+      if (planet) {
+        const px = -nx * asp * zoom, py = ny * zoom, r = Math.hypot(px, py), th = 2 * Math.atan(r / 2), ph = Math.atan2(py, px);
+        dx = Math.sin(th) * Math.cos(ph); dy = -Math.cos(th); dz = Math.sin(th) * Math.sin(ph);
+        const rx = cy * dx + sy * dz, rz = -sy * dx + cy * dz; dx = rx; dz = rz;
+      } else {
+        dx = nx * t * asp; dy = ny * t; dz = -1;
+        const ry = cp * dy - sp * dz, rz0 = sp * dy + cp * dz; dy = ry; dz = rz0;
+        const rx = cy * dx + sy * dz, rz = -sy * dx + cy * dz; dx = rx; dz = rz;
+        const il = 1 / Math.hypot(dx, dy, dz); dx *= il; dy *= il; dz *= il;
+      }
+      const lon = Math.atan2(dx, -dz), lat = Math.asin(Math.max(-1, Math.min(1, dy)));
+      const c = samplePx(sd, sw, sh, (lon / (2 * Math.PI) + 0.5) * sw, (0.5 - lat / Math.PI) * sh), i = (y * w + x) * 4;
+      od[i] = c[0]; od[i + 1] = c[1]; od[i + 2] = c[2]; od[i + 3] = 255;
+    }
+  }
+  ox2.putImageData(img, 0, 0);
+  if (backdropCache.size > 24) backdropCache.clear();
+  backdropCache.set(key, out); return out;
+}
+function drawBackdropRegion(x, rx, ry, rw, rh, yawDeg, planet) {
+  const k = Math.min(1, 900 / Math.max(rw, rh)), w = Math.max(2, Math.round(rw * k)), h = Math.max(2, Math.round(rh * k));
+  const c = renderBackdrop(w, h, yawDeg, planet); if (c) x.drawImage(c, rx, ry, rw, rh);
+}
+/* Nadir patch for backdrops: the same bottom cover as the 360 studio,
+   applied to the equirectangular photo. Settings arrive with the handoff
+   from the 360 studio; the booth toggle switches the patch on or off. */
+let LOGO360 = null;
+{ const img = new Image(); img.onload = () => { const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0); LOGO360 = c; if (BG360 && BG360.nadirOn && BG360.nadir.mode === 3) { refreshBackdrop(); drawB360Preview(); drawStrip(); } }; img.src = "assets/logo.png"; }
+const NADIR_NAMES = { 1: "mirror fill", 2: "soft blur patch", 3: "logo patch", 4: "colour disc" };
+function hexRgb(hex) { const n = parseInt((hex || "#1b1f24").slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function applyNadirPatch(raw, n) {
+  const W = raw.width, H = raw.height, out = document.createElement("canvas"); out.width = W; out.height = H;
+  const x = out.getContext("2d"); x.drawImage(raw, 0, 0);
+  const size = n.size || 22, feather = n.feather == null ? 4 : n.feather, col = hexRgb(n.colour);
+  const yStart = Math.max(0, Math.floor(H * (0.5 - (-90 + size + feather) / 180)));
+  const sd = raw.getContext("2d").getImageData(0, 0, W, H).data;
+  const img = x.getImageData(0, yStart, W, H - yStart), od = img.data;
+  const sstep = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let edgeAvg = null;
+  if (n.mode === 2) { // blurred edge row, averaged sideways
+    const ey = Math.min(H - 1, Math.round(H * (0.5 - (-90 + size + feather + 2) / 180))), win = Math.max(4, Math.round(W / 32));
+    edgeAvg = new Float32Array(W * 3);
+    for (let px = 0; px < W; px++) { let r = 0, g = 0, b = 0; for (let k = -win; k <= win; k++) { const i = (ey * W + ((px + k + W) % W)) * 4; r += sd[i]; g += sd[i + 1]; b += sd[i + 2]; } const m = 2 * win + 1; edgeAvg[px * 3] = r / m; edgeAvg[px * 3 + 1] = g / m; edgeAvg[px * 3 + 2] = b / m; }
+  }
+  const logoD = n.mode === 3 && LOGO360 ? LOGO360.getContext("2d").getImageData(0, 0, LOGO360.width, LOGO360.height) : null;
+  for (let y = yStart; y < H; y++) {
+    const lat = (0.5 - (y + 0.5) / H) * 180, ang = lat + 90;
+    const t = feather > 0.01 ? sstep(size + feather, size - feather, ang) : (ang < size ? 1 : 0);
+    if (t <= 0.001) continue;
+    for (let px = 0; px < W; px++) {
+      const i = ((y - yStart) * W + px) * 4; let p;
+      if (n.mode === 1) {
+        const lat2 = (2 * size - ang) - 90;
+        p = samplePx(sd, W, H, px + 0.5, (0.5 - lat2 / 180) * H);
+      } else if (n.mode === 2) { p = [edgeAvg[px * 3], edgeAvg[px * 3 + 1], edgeAvg[px * 3 + 2]]; }
+      else if (n.mode === 3 && logoD) {
+        const lon = ((px + 0.5) / W - 0.5) * 2 * Math.PI, la = lat * D2R;
+        const u = (Math.cos(la) * Math.sin(lon)) / Math.sin(size * D2R) * 0.5 + 0.5, v = (Math.cos(la) * Math.cos(lon)) / Math.sin(size * D2R) * 0.5 + 0.5;
+        const li = (Math.max(0, Math.min(logoD.height - 1, Math.floor(v * logoD.height))) * logoD.width + Math.max(0, Math.min(logoD.width - 1, Math.floor(u * logoD.width)))) * 4, a = logoD.data[li + 3] / 255;
+        p = [col[0] + (logoD.data[li] - col[0]) * a, col[1] + (logoD.data[li + 1] - col[1]) * a, col[2] + (logoD.data[li + 2] - col[2]) * a];
+      } else { p = col; }
+      od[i] += (p[0] - od[i]) * t; od[i + 1] += (p[1] - od[i + 1]) * t; od[i + 2] += (p[2] - od[i + 2]) * t;
+    }
+  }
+  x.putImageData(img, 0, yStart); return out;
+}
+function refreshBackdrop() {
+  if (!BG360) return;
+  BG360.canvas = BG360.nadirOn && BG360.nadir.mode ? applyNadirPatch(BG360.raw, BG360.nadir) : BG360.raw;
+  BG360.ver = Date.now(); backdropCache.clear();
+}
+async function loadBackdropFile(f, fromStudio, nadir) {
+  try {
+    const bmp = await createImageBitmap(f);
+    const ratio = bmp.width / bmp.height, fish = Math.abs(ratio - 2) < .05 && looksDualFisheye(bmp);
+    let canvas, note;
+    if (fish) {
+      let preset = "generic";
+      if (window.Handoff360) { const ex = await Handoff360.readExif(f); preset = Handoff360.gearPreset(ex) || "generic"; }
+      canvas = stitchDualFisheye(bmp, GEAR360[preset]);
+      note = preset === "generic" ? "Raw dual-lens photo stitched and set as your 360 backdrop." : `Samsung Gear 360 (${preset === "gear2017" ? "2017" : "2016"}) photo stitched and set as your 360 backdrop.`;
+    } else {
+      const w = Math.min(4096, bmp.width), h = Math.round(w * bmp.height / bmp.width);
+      canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+      note = Math.abs(ratio - 2) > .05 ? "360 backdrop set. That photo is not 2:1, so the view may look stretched." : "360 backdrop set. Drag the preview to look around.";
+    }
+    BG360 = { raw: canvas, canvas, name: f.name || "360 backdrop", ver: Date.now(), nadir: nadir && [1, 2, 3, 4].includes(+nadir.mode) ? { mode: +nadir.mode, size: +nadir.size || 22, feather: nadir.feather == null ? 4 : +nadir.feather, colour: nadir.colour || "#1b1f24" } : { mode: 1, size: 22, feather: 4, colour: "#1b1f24" }, nadirOn: !!(nadir && +nadir.mode) };
+    refreshBackdrop(); S.bgMode = "360"; savePrefs();
+    if (S.shots.filter(Boolean).length) drawStrip();
+    renderPane(); toast(fromStudio ? "360 backdrop loaded from the 360 studio. Take photos, then style your strip." : note, 4500); count("strip_360_backdrop");
+  } catch (e) { console.error(e); toast("That 360 photo could not be opened here. Try a JPG."); }
+}
+$("#bg360In").onchange = () => { const f = $("#bg360In").files[0]; $("#bg360In").value = ""; if (f) loadBackdropFile(f); };
+
 /* ---------- The strip ---------- */
 const FONTS = { sans: '700 {s}px "Schibsted Grotesk", system-ui, sans-serif', hand: '700 {s}px "Caveat", cursive', serif: '700 {s}px Georgia, "Times New Roman", serif' };
 function luminance(hex) { const n = parseInt(hex.slice(1), 16); return (.2126 * (n >> 16 & 255) + .7152 * (n >> 8 & 255) + .0722 * (n & 255)) / 255; }
@@ -290,11 +459,23 @@ function stripCanvas() {
   else { W = pad * 2 + pw; H = pad * 2 + n * ph + (n - 1) * gap + textH; for (let i = 0; i < n; i++) cells.push([pad, pad + i * (ph + gap)]); }
   const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
   x.fillStyle = S.bg; x.fillRect(0, 0, W, H);
-  if (S.bgImg) { const im = S.bgImg, s = Math.max(W / im.width, H / im.height), iw = im.width * s, ih = im.height * s; x.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih); }
+  if (use360()) {
+    cells.forEach(([cx, cy], i) => {
+      const yaw = S.b360yaw + (S.panoStrip ? i * 360 / n : 0);
+      let rx, ry, rw, rh;
+      if (layout === "row") { rx = i === 0 ? 0 : cx - gap / 2; rw = (i === n - 1 ? W : cx + pw + gap / 2) - rx; ry = 0; rh = H; }
+      else if (layout === "grid") {
+        const cols = 2, rows = Math.ceil(n / cols), col = i % cols, row = Math.floor(i / cols), lastOdd = n % 2 === 1 && i === n - 1;
+        rx = lastOdd ? 0 : cx - (col === 0 ? pad : gap / 2); rw = lastOdd ? W : pw + (col === 0 ? pad : gap / 2) + (col === cols - 1 ? pad : gap / 2);
+        ry = cy - (row === 0 ? pad : gap / 2); rh = ph + (row === 0 ? pad : gap / 2) + (row === rows - 1 ? pad + textH : gap / 2);
+      } else { rx = 0; rw = W; ry = i === 0 ? 0 : cy - gap / 2; rh = (i === n - 1 ? H : cy + ph + gap / 2) - ry; }
+      drawBackdropRegion(x, rx, ry, rw, rh, yaw, S.planetFrames);
+    });
+  } else if (S.bgMode === "image" && S.bgImg) { const im = S.bgImg, s = Math.max(W / im.width, H / im.height), iw = im.width * s, ih = im.height * s; x.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih); }
   shots.forEach((src, i) => { const [cx, cy] = cells[i], img = applyLook(src, S.look); x.save(); if (S.round) { x.beginPath(); x.roundRect(cx, cy, pw, ph, 26); x.clip(); } x.drawImage(img, cx, cy, pw, ph); x.restore(); });
   if (hasText) {
-    const dark = S.bgImg ? false : luminance(S.bg) > .55, ink = dark ? "#16191D" : "#FFFFFF", top = H - pad - textH + 20;
-    x.textAlign = "center"; x.fillStyle = ink; if (S.bgImg) { x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 18; }
+    const dark = ((S.bgMode === "image" && S.bgImg) || use360()) ? false : luminance(S.bg) > .55, ink = dark ? "#16191D" : "#FFFFFF", top = H - pad - textH + 20;
+    x.textAlign = "center"; x.fillStyle = ink; if ((S.bgMode === "image" && S.bgImg) || use360()) { x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 18; }
     if (words) { let size = S.font === "hand" ? 104 : 80; x.font = FONTS[S.font].replace("{s}", size); while (x.measureText(words).width > W - pad * 2 && size > 30) { size -= 4; x.font = FONTS[S.font].replace("{s}", size); } x.textBaseline = "middle"; x.fillText(words, W / 2, top + (dateTxt ? 60 : textH / 2 - 10)); }
     if (dateTxt) { x.font = '600 40px "Schibsted Grotesk", system-ui, sans-serif'; x.globalAlpha = .8; x.textBaseline = "middle"; x.fillText(dateTxt, W / 2, top + (words ? 150 : textH / 2 - 10)); x.globalAlpha = 1; }
     x.shadowBlur = 0;
@@ -380,14 +561,27 @@ function renderPane() {
     <span class="lbl">Remove the background</span><div class="chips">${chip("key", "off", S.key, "Off")}${chip("key", "plate", S.key, "Clean background")}${chip("key", "green", S.key, "Green screen")}</div>
     ${S.key === "plate" ? `<p class="note">Step out of the frame and capture the empty scene. Keep the camera still and the lighting steady.</p><button class="btn" id="plateBtn">${plate ? "Recapture the empty background" : "Capture the empty background (3 s)"}</button>` : ""}
     ${S.key === "green" ? `<div class="chips">${chip("screen", "green", S.keyScreen, "Green backdrop")}${chip("screen", "blue", S.keyScreen, "Blue backdrop")}</div>` : ""}
-    ${S.key !== "off" ? `<label class="lbl" for="keyThr">Strength</label><input type="range" id="keyThr" min="0.03" max="0.45" step="0.01" value="${S.keyThr}"><label class="lbl" for="keySoft">Edge softness</label><input type="range" id="keySoft" min="0.01" max="0.3" step="0.01" value="${S.keySoft}"><p class="note">The removed area shows the strip’s background, which you choose in Style. This runs on your device’s graphics chip, with nothing uploaded or downloaded.</p>` : ""}
+    ${S.key !== "off" ? `<label class="lbl" for="keyThr">Strength</label><input type="range" id="keyThr" min="0.03" max="0.45" step="0.01" value="${S.keyThr}"><label class="lbl" for="keySoft">Edge softness</label><input type="range" id="keySoft" min="0.01" max="0.3" step="0.01" value="${S.keySoft}"><p class="note">The removed area shows the strip’s background, which you choose in Style: a colour, an image, or a 360 photo backdrop you can look around. This runs on your device’s graphics chip, with nothing uploaded or downloaded.</p>` : ""}
     ${cams.length > 1 ? `<button class="btn" id="flip">Switch camera</button>` : ""}
     ${stream ? `<button class="btn primary big" id="go" ${running ? "disabled" : ""}>${S.shots.filter(Boolean).length ? "Take the remaining photos" : `Take ${S.n} photo${S.n > 1 ? "s" : ""}`}</button>` : `<button class="btn primary big" id="cam2">Start the camera</button>`}
     <button class="btn" id="photos2">${shotCount() ? "Add your own photos" : "Use photos instead"}</button>
     <p class="note">Press Space to start, and Esc to stop. Retake any photo from the thumbnails. Camera shots and your own photos can be mixed in one strip, then reordered and cropped in Style.</p>`;
   if (step === "style") h += shotEditor() + `<span class="lbl">Look</span><div class="chips">${chip("look", "color", S.look, "Colour")}${chip("look", "bw", S.look, "Black and white")}${chip("look", "grey", S.look, "Greyscale")}${chip("look", "sepia", S.look, "Sepia")}</div>
-    <span class="lbl">Background</span><div class="sw" role="group" aria-label="Background colour">${SWATCHES.map(c => `<button data-bg="${c}" aria-label="Background ${c}" aria-pressed="${!S.bgImg && S.bg === c}" style="background:${c}"></button>`).join("")}<label title="Pick any colour" aria-label="Pick any colour">+<input type="color" id="bgPick" value="${S.bg}"></label></div>
-    <div class="row2"><button class="btn" id="bgUp">${S.bgImg ? "Change image" : "Use an image"}</button>${S.bgImg ? `<button class="btn" id="bgClear">Remove image</button>` : ""}</div>
+    <span class="lbl">Background</span><div class="chips">${chip("bgmode", "colour", S.bgMode, "Colour")}${chip("bgmode", "image", S.bgMode, "Image")}${chip("bgmode", "360", S.bgMode, "360 backdrop")}</div>
+    ${S.bgMode === "colour" ? `<div class="sw" role="group" aria-label="Background colour">${SWATCHES.map(c => `<button data-bg="${c}" aria-label="Background ${c}" aria-pressed="${S.bg === c}" style="background:${c}"></button>`).join("")}<label title="Pick any colour" aria-label="Pick any colour">+<input type="color" id="bgPick" value="${S.bg}"></label></div>` : ""}
+    ${S.bgMode === "image" ? `<div class="row2"><button class="btn" id="bgUp">${S.bgImg ? "Change image" : "Use an image"}</button>${S.bgImg ? `<button class="btn" id="bgClear">Remove image</button>` : ""}</div>` : ""}
+    ${S.bgMode === "360" ? (BG360 ? `<canvas class="b360prev" id="b360prev" width="480" height="360" aria-label="360 backdrop preview. Drag to look around."></canvas>
+    <p class="note">Drag the preview to look around. The backdrop sits behind your photos, in the borders and caption area.</p>
+    <div class="slider"><label for="b360yaw">Look left or right</label><output>${Math.round(S.b360yaw)}°</output><input type="range" id="b360yaw" min="-180" max="180" step="1" value="${S.b360yaw}"></div>
+    <div class="slider"><label for="b360pitch">Look up or down</label><output>${Math.round(S.b360pitch)}°</output><input type="range" id="b360pitch" min="-60" max="60" step="1" value="${S.b360pitch}"></div>
+    <div class="slider"><label for="b360fov">Zoom</label><output>${Math.round(S.b360fov)}°</output><input type="range" id="b360fov" min="40" max="120" step="1" value="${S.b360fov}"></div>
+    <label class="check"><input type="checkbox" id="panoStrip" ${S.panoStrip ? "checked" : ""}> Panorama strip: each frame looks further around the scene</label>
+    <label class="check"><input type="checkbox" id="planetFrames" ${S.planetFrames ? "checked" : ""}> Little planet frames</label>
+    <label class="check"><input type="checkbox" id="nadirToggle" ${BG360.nadirOn ? "checked" : ""}> Hide the bottom of the backdrop (hands and handles)</label>
+    <p class="note">${BG360.nadirOn ? `Bottom cover: ${NADIR_NAMES[BG360.nadir.mode] || "mirror fill"}, ${Math.round(BG360.nadir.size)}° across. Change the style in the 360 studio.` : "Uses mirror fill. Pick a different bottom cover in the 360 studio."}</p>
+    <div class="row2"><button class="btn" id="bg360Up">Change 360 photo</button><button class="btn" id="to360">Open in 360 studio</button></div>
+    <button class="btn" id="bg360Clear">Remove 360 backdrop</button>` : `<button class="btn" id="bg360Up">Choose a 360 photo</button>
+    <p class="note">Stitched 360 photos work, and so do raw dual-lens Samsung Gear 360 photos: they are stitched here. You can also send one from the 360 studio with “Send to photo booth”.</p>`) : ""}
     ${S.shots.filter(Boolean).length > 1 ? `<span class="lbl">Layout</span><div class="chips">${chip("layout", "strip", S.layout, "Strip")}${chip("layout", "row", S.layout, "Row")}${chip("layout", "grid", S.layout, "Grid")}</div>` : ""}
     <div class="field"><label for="gap">Space between photos</label><input type="range" id="gap" min="0" max="120" step="4" value="${S.gap}"></div>
     <label class="check"><input type="checkbox" id="round" ${S.round ? "checked" : ""}> Rounded corners</label>
@@ -404,6 +598,29 @@ function renderPane() {
     <button class="btn" data-step="style">Back to style</button><button class="btn" id="again2">Take new photos</button>`;
   $("#pane").innerHTML = h;
   if (cropI != null && step === "style") wireCrop();
+  bindB360Preview();
+}
+function drawB360Preview() {
+  const c = $("#b360prev"); if (!c || !BG360) return;
+  const v = renderBackdrop(480, 360, S.b360yaw, S.planetFrames); if (v) c.getContext("2d").drawImage(v, 0, 0);
+}
+function bindB360Preview() {
+  const c = $("#b360prev"); if (!c) return;
+  drawB360Preview();
+  let drag = null;
+  c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, yaw: S.b360yaw, pitch: S.b360pitch }; c.classList.add("grabbing"); });
+  c.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const k = S.b360fov / c.clientHeight;
+    S.b360yaw = Math.max(-180, Math.min(180, drag.yaw - (e.clientX - drag.x) * k));
+    S.b360pitch = Math.max(-60, Math.min(60, drag.pitch + (e.clientY - drag.y) * k));
+    const ys = $("#b360yaw"), ps = $("#b360pitch");
+    if (ys) { ys.value = S.b360yaw; ys.closest(".slider").querySelector("output").textContent = Math.round(S.b360yaw) + "°"; }
+    if (ps) { ps.value = S.b360pitch; ps.closest(".slider").querySelector("output").textContent = Math.round(S.b360pitch) + "°"; }
+    savePrefs(); drawB360Preview(); drawStrip();
+  });
+  const end = () => { drag = null; c.classList.remove("grabbing"); };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
 }
 $("#pane").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
@@ -416,7 +633,8 @@ $("#pane").addEventListener("click", e => {
   if (d.key) { if (d.key !== "off" && !KEY.ok()) { toast("This browser can’t run the background removal (WebGL is off)."); return; } S.key = d.key; savePrefs(); renderPane(); return keyPreview(); }
   if (d.screen) { S.keyScreen = d.screen; savePrefs(); renderPane(); return keyPreview(); }
   if (d.look) { S.look = d.look; savePrefs(); drawStrip(); return renderPane(); }
-  if (d.bg) { S.bg = d.bg; S.bgImg = null; savePrefs(); drawStrip(); return renderPane(); }
+  if (d.bgmode) { S.bgMode = d.bgmode; savePrefs(); drawStrip(); return renderPane(); }
+  if (d.bg) { S.bg = d.bg; S.bgMode = "colour"; savePrefs(); drawStrip(); return renderPane(); }
   if (d.layout) { S.layout = d.layout; savePrefs(); drawStrip(); return renderPane(); }
   if (d.font) { S.font = d.font; savePrefs(); drawStrip(); return renderPane(); }
   ({ go: () => runSequence(), cam2: startCamera, photos2: () => $("#photoIn").click(), addPhotos: () => $("#photoIn").click(),
@@ -424,20 +642,24 @@ $("#pane").addEventListener("click", e => {
      cropDone: () => { cropI = null; renderPane(); },
      cropReset: () => { const s = S.shots[cropI]; if (s) { s.x = .5; s.y = .5; s.z = 1; renderShot(s); drawCrop(); drawStrip(); syncCropSliders(); refreshShotThumb(); } },
      flip: () => { S.facing = S.facing === "user" ? "environment" : "user"; plate = null; startCamera(); },
-     plateBtn: capturePlate, bgUp: () => $("#bgIn").click(), bgClear: () => { S.bgImg = null; drawStrip(); renderPane(); },
+     plateBtn: capturePlate, bgUp: () => $("#bgIn").click(), bgClear: () => { S.bgImg = null; S.bgMode = "colour"; savePrefs(); drawStrip(); renderPane(); },
+     bg360Up: () => $("#bg360In").click(), bg360Clear: () => { BG360 = null; backdropCache.clear(); S.bgMode = "colour"; savePrefs(); drawStrip(); renderPane(); },
+     to360: async () => { if (!BG360 || !window.Handoff360) return; const b = await new Promise(r => BG360.raw.toBlob(r, "image/jpeg", .92)); try { await Handoff360.put(b, { name: "360-backdrop.jpg", nadir: { ...BG360.nadir, mode: BG360.nadirOn ? BG360.nadir.mode : 0 } }); count("strip_to_360"); location.href = "360.html?from=booth"; } catch (e) { console.error(e); toast("The backdrop could not be handed over. Download it from the 360 studio instead."); } },
      shareBtn: share, png: () => download("image/png"), jpg: () => download("image/jpeg"), copy: copyImg, mail: emailIt, again2: startAgain })[b.id]?.();
 });
 $("#pane").addEventListener("input", e => {
   const el = e.target;
-  ({ keyThr: () => { S.keyThr = +el.value; }, keySoft: () => { S.keySoft = +el.value; }, mirror: () => { S.mirror = el.checked; $("#cam").classList.toggle("mirror", S.mirror && S.facing === "user"); }, sound: () => S.sound = el.checked, gap: () => S.gap = +el.value, round: () => S.round = el.checked, cap: () => S.caption = el.value, date: () => S.date = el.checked, bgPick: () => { S.bg = el.value.toUpperCase(); S.bgImg = null; },
+  ({ keyThr: () => { S.keyThr = +el.value; }, keySoft: () => { S.keySoft = +el.value; }, mirror: () => { S.mirror = el.checked; $("#cam").classList.toggle("mirror", S.mirror && S.facing === "user"); }, sound: () => S.sound = el.checked, gap: () => S.gap = +el.value, round: () => S.round = el.checked, cap: () => S.caption = el.value, date: () => S.date = el.checked, bgPick: () => { S.bg = el.value.toUpperCase(); S.bgImg = null; S.bgMode = "colour"; }, b360yaw: () => S.b360yaw = +el.value, b360pitch: () => S.b360pitch = +el.value, b360fov: () => S.b360fov = +el.value, panoStrip: () => S.panoStrip = el.checked, planetFrames: () => S.planetFrames = el.checked, nadirToggle: () => { if (BG360) { BG360.nadirOn = el.checked; refreshBackdrop(); } },
      cropX: () => { const s = S.shots[cropI]; if (s) { s.x = el.value / 100; renderShot(s); drawCrop(); } },
      cropY: () => { const s = S.shots[cropI]; if (s) { s.y = el.value / 100; renderShot(s); drawCrop(); } },
      cropZ: () => { const s = S.shots[cropI]; if (s) { s.z = el.value / 100; renderShot(s); drawCrop(); } } })[el.id]?.();
   savePrefs(); if (step !== "snap") drawStrip();
+  if (["b360yaw", "b360pitch", "b360fov", "panoStrip", "planetFrames", "nadirToggle"].includes(el.id)) { const o = el.closest(".slider")?.querySelector("output"); if (o) o.textContent = Math.round(+el.value) + "°"; drawB360Preview(); }
+  if (el.id === "nadirToggle") renderPane();
   if (el.id === "bgPick") $$(".sw button").forEach(b => b.setAttribute("aria-pressed", "false"));
 });
 $("#pane").addEventListener("change", e => { if (e.target.id?.startsWith("crop")) refreshShotThumb(); });
-$("#bgIn").onchange = async () => { const f = $("#bgIn").files[0]; $("#bgIn").value = ""; if (!f) return; S.bgImg = await createImageBitmap(f); drawStrip(); renderPane(); toast("Background image added. Text turns white so it stays readable."); };
+$("#bgIn").onchange = async () => { const f = $("#bgIn").files[0]; $("#bgIn").value = ""; if (!f) return; S.bgImg = await createImageBitmap(f); S.bgMode = "image"; savePrefs(); drawStrip(); renderPane(); toast("Background image added. Text turns white so it stays readable."); };
 function startAgain() { cancel = true; cropI = null; S.shots = []; $("#camErr").hidden = true; $("#dlBtn").disabled = true; $("#preview").hidden = true; if (stream) { $("#camView").hidden = false; renderTray(); $("#badge").textContent = ""; $("#doneBtn").hidden = true; setStep("snap"); } else { $("#camView").hidden = true; $("#empty").hidden = false; setStep("snap"); } }
 $("#againBtn").onclick = startAgain;
 
@@ -449,6 +671,14 @@ addEventListener("keydown", e => {
 });
 window.LightLitDrop = { accept: f => f.type.startsWith("image/"), acceptType: t => !t || t.startsWith("image/"), label: () => shotCount() ? "Drop photos to add them to your strip" : "Drop up to 5 photos to make a strip", hint: "JPG, PNG, HEIC and more.", reject: "Photos only.", open: async files => { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); $("#photoIn").files = dt.files; $("#photoIn").dispatchEvent(new Event("change")); }, onReject: () => toast("Drop photos to make a strip.") };
 renderPane();
+/* Pick up a 360 photo sent from the 360 studio and use it as the backdrop. */
+if (window.Handoff360) {
+  Handoff360.get().then(async rec => {
+    if (!rec) return;
+    await Handoff360.clear().catch(() => {});
+    loadBackdropFile(new File([rec.blob], rec.name || "360-photo.jpg", { type: "image/jpeg" }), true, rec.nadir);
+  }).catch(() => {});
+}
 </script>
 </body>
 </html>
