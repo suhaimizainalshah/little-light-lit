@@ -1,6 +1,7 @@
 """Darkroom: film looks render differently per stock, strength 0 returns the original,
-full-size JPEG export, developing a roll of three as a ZIP, the 360 handoff,
-phone fit and accessibility.
+full-size JPEG export, developing a roll of three as a ZIP, GPano panorama metadata
+kept on 2:1 exports (headings carried over, dropped again by the sprocket frame),
+the 360 handoff, phone fit and accessibility.
 Run: pip install playwright pillow && python -m playwright install chromium && python tests/test_darkroom.py"""
 import functools, http.server, io, tempfile, threading, zipfile
 from pathlib import Path
@@ -196,6 +197,49 @@ with sync_playwright() as pw:
         assert im.format == "JPEG" and im.size == sizes[base], (n, im.format, im.size)
     print("roll of 3 developed as ZIP:", names)
     p.screenshot(path=str(tmp / "darkroom-batch.png"))
+
+    # GPano: the 2:1 export keeps panorama metadata; flat photos do not gain it,
+    # and the honest label rides in the same packet.
+    eq_bytes = z.read([n for n in names if n.startswith("equirect")][0])
+    assert b'GPano:UsePanoramaViewer="True"' in eq_bytes, "GPano missing from 2:1 export"
+    assert b'GPano:CroppedAreaImageWidthPixels="1024"' in eq_bytes and b'GPano:CroppedAreaImageHeightPixels="512"' in eq_bytes, "GPano dimensions wrong on 2:1 export"
+    assert b"Little Light Lit Darkroom" in eq_bytes, "GPano stitching software missing"
+    assert b"algorithmicallyEnhanced" in eq_bytes, "honest label missing from 2:1 export"
+    chart_bytes = z.read([n for n in names if n.startswith("chart")][0])
+    assert b"GPano:" not in chart_bytes, "flat photo gained GPano"
+    print("GPano kept on 2:1 export, absent on flat photos: ok")
+
+    # GPano carry-over: a heading from the original survives developing, and the
+    # sprocket frame (which changes the shape) drops GPano again.
+    def with_gpano(im, heading):
+        buf = io.BytesIO(); im.save(buf, format="JPEG", quality=95); raw = buf.getvalue()
+        xmp = ('<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>'
+               '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+               '<rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/" '
+               'GPano:UsePanoramaViewer="True" GPano:ProjectionType="equirectangular" '
+               f'GPano:CroppedAreaImageWidthPixels="{im.width}" GPano:CroppedAreaImageHeightPixels="{im.height}" '
+               f'GPano:FullPanoWidthPixels="{im.width}" GPano:FullPanoHeightPixels="{im.height}" '
+               'GPano:CroppedAreaLeftPixels="0" GPano:CroppedAreaTopPixels="0" '
+               f'GPano:PoseHeadingDegrees="{heading}" GPano:InitialViewHeadingDegrees="{heading}"/></rdf:RDF></x:xmpmeta><?xpacket end="w"?>').encode()
+        seg = b"http://ns.adobe.com/xap/1.0/\x00" + xmp
+        at = 4 + int.from_bytes(raw[4:6], "big") if raw[2:4] == b"\xff\xe0" else 2
+        return raw[:at] + b"\xff\xe1" + (len(seg) + 2).to_bytes(2, "big") + seg + raw[at:]
+    (tmp / "headed.jpg").write_bytes(with_gpano(eq, 123))
+    p.set_input_files("#file", str(tmp / "headed.jpg"))
+    p.wait_for_function("__darkroom.items.length === 4")
+    hid = p.evaluate("__darkroom.items.find(i => i.name === 'headed.jpg').id")
+    p.click(f'#roll [data-id="{hid}"]'); p.wait_for_timeout(300)
+    headed_pano = p.evaluate("() => { const it = __darkroom.items.find(i => i.name === 'headed.jpg'); return __darkroom.panoFor(it, { width: it.w, height: it.h }); }")
+    assert headed_pano and headed_pano["heading"] == 123, headed_pano
+    with p.expect_download(timeout=60000) as dl: p.click("#downloadOne")
+    outh = tmp / "headed-out.jpg"; dl.value.save_as(outh)
+    assert b'GPano:PoseHeadingDegrees="123"' in outh.read_bytes(), "original GPano heading not carried over"
+    p.evaluate("() => { __darkroom.params.sprocket = true; return __darkroom.renderPreview(); }"); p.wait_for_timeout(200)
+    with p.expect_download(timeout=60000) as dl: p.click("#downloadOne")
+    outfr = tmp / "headed-framed.jpg"; dl.value.save_as(outfr)
+    assert b"GPano:" not in outfr.read_bytes(), "framed export should not carry GPano"
+    p.evaluate("() => { __darkroom.params.sprocket = false; return __darkroom.renderPreview(); }"); p.wait_for_timeout(150)
+    print("GPano heading carried over; sprocket frame drops GPano: ok")
 
     # 360 handoff: store the equirect photo, then arrive from the 360 studio.
     p.evaluate("""async () => {
