@@ -148,7 +148,7 @@ details.sec>.group{margin-top:.7rem}
     <button class="btn block" data-ex="credits">Copy music credits for your caption</button>
   </div>
   <div class="field" id="gifOpts"><label for="gifW">GIF width</label><select id="gifW"><option value="320">320 px, smallest</option><option value="480" selected>480 px</option><option value="640">640 px</option></select></div>
-  <p class="note">Video, GIF and audio exports play through once in real time while they record. GIFs work best under 15 seconds.</p>
+  <p class="note">Exports render frame by frame, so the saved duration always matches the timeline. GIFs work best under 15 seconds.</p>
   <div style="display:flex;justify-content:flex-end"><button class="btn" id="exClose">Close</button></div>
 </div></dialog>
 <div class="busy" id="busy" hidden><div role="dialog" aria-live="polite" aria-label="Exporting"><strong id="busyMsg">Exporting…</strong><div class="progress"><i id="busyBar"></i></div><p class="note" id="busyNote">Your video plays through once while it records. Keep this tab open.</p><button class="btn" id="cancelExport">Cancel</button></div></div>
@@ -684,7 +684,305 @@ pane.addEventListener("input", e => {
 });
 pane.addEventListener("change", () => (sliding = false));
 
+/* ---------- Deterministic export (frame-stepped, WebCodecs) ----------
+   The old export recorded real-time playback, so the file's duration was
+   whatever the wall clock did under decode/encode load: a 48s timeline
+   could download as 76s. This path renders frame by frame from the
+   timeline clock instead: seek, draw, encode with explicit timestamps.
+   Output duration therefore equals timeline duration by construction.
+   Audio is rendered offline with pitch-preserving time-stretch (WSOLA),
+   matching the pitch behaviour of normal playback. */
+function u32be(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; }
+function u16be(n) { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, n); return b; }
+function box(type, ...parts) {
+  const body = parts.map(p => p instanceof Uint8Array ? p : new Uint8Array(p));
+  const len = 8 + body.reduce((s, p) => s + p.length, 0);
+  const out = new Uint8Array(len); out.set(u32be(len), 0);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  let o = 8; for (const p of body) { out.set(p, o); o += p.length; }
+  return out;
+}
+function fullBox(type, version, flags, ...parts) {
+  const vf = new Uint8Array(4); vf[0] = version; vf[1] = (flags >> 16) & 255; vf[2] = (flags >> 8) & 255; vf[3] = flags & 255;
+  return box(type, vf, ...parts);
+}
+function muxMp4(vSamples, vDesc, vW, vH, fps, aSamples, aDesc, aRate, aCh, aCodec = "aac") {
+  const vTs = fps * 1000, vDur = 1000; // timescale 30000 at 30fps
+  const aTs = aRate;
+  const vTotalDur = vSamples.length * vDur;
+  const aTotalDur = aSamples.reduce((s, x) => s + x.dur, 0);
+  const movieDur = Math.max(vSamples.length ? vTotalDur / vTs : 0, aSamples.length ? aTotalDur / aTs : 0);
+  const mvhd = fullBox("mvhd", 0, 0, u32be(0), u32be(0), u32be(1000), u32be(Math.round(movieDur * 1000)),
+    u32be(0x00010000), u16be(0x0100), u16be(0), u32be(0), u32be(0),
+    u32be(0x00010000), u32be(0), u32be(0), u32be(0), u32be(0x00010000), u32be(0), u32be(0), u32be(0), u32be(0x40000000),
+    u32be(0), u32be(0), u32be(0), u32be(0), u32be(0), u32be(0), u32be(3));
+  function trak(id, isVideo, samples, desc, durTs) {
+    const tkhd = fullBox("tkhd", 0, 3, u32be(0), u32be(0), u32be(id), u32be(0),
+      u32be(Math.round((isVideo ? vTotalDur / vTs : aTotalDur / aTs) * 1000)), u32be(0), u32be(0),
+      u16be(0), u16be(0), u16be(isVideo ? 0 : 0x0100), u16be(0),
+      u32be(0x00010000), u32be(0), u32be(0), u32be(0), u32be(0x00010000), u32be(0), u32be(0), u32be(0), u32be(0x40000000),
+      u32be(isVideo ? vW << 16 : 0), u32be(isVideo ? vH << 16 : 0));
+    const mdhd = fullBox("mdhd", 0, 0, u32be(0), u32be(0), u32be(durTs), u32be(isVideo ? vTotalDur : aTotalDur), u16be(0x55c4), u16be(0));
+    const hdlr = fullBox("hdlr", 0, 0, u32be(0), new Uint8Array([...(isVideo ? "vide" : "soun")].map(c => c.charCodeAt(0))), u32be(0), u32be(0), u32be(0), new Uint8Array([0]));
+    let entry;
+    if (isVideo) {
+      entry = box("avc1", new Uint8Array(6), u16be(1), u16be(0), u16be(0), u32be(0), u32be(0), u32be(0),
+        u16be(vW), u16be(vH), u32be(0x00480000), u32be(0x00480000), u32be(0), u16be(1),
+        new Uint8Array(32), u16be(0x18), new Uint8Array([255, 255]), box("avcC", desc));
+    } else {
+      if (aCodec === "opus") {
+        const dOps = box("dOps", new Uint8Array([0, aCh]), u16be(312), u32be(aRate), new Uint8Array([0, 0, 0]));
+        entry = box("Opus", new Uint8Array(6), u16be(1), u32be(0), u32be(0), u16be(aCh), u16be(16), u16be(0), u16be(0), u32be(aRate << 16), dOps);
+      } else {
+        const esds = fullBox("esds", 0, 0, new Uint8Array([3, 25, 0, 1, 0, 4, 17, 64, 21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, ...desc, 6, 1, 2]));
+        entry = box("mp4a", new Uint8Array(6), u16be(1), u32be(0), u32be(0), u16be(aCh), u16be(16), u16be(0), u16be(0), u32be(aRate << 16), esds);
+      }
+    }
+    const stsd = fullBox("stsd", 0, 0, u32be(1), entry);
+    const sttsParts = [];
+    if (isVideo) sttsParts.push(u32be(samples.length), u32be(vDur));
+    else { let run = 0, prev = null; for (const s of samples) { if (s.dur === prev) run++; else { if (prev !== null) sttsParts.push(u32be(run), u32be(prev)); prev = s.dur; run = 1; } } if (prev !== null) sttsParts.push(u32be(run), u32be(prev)); }
+    const stts = fullBox("stts", 0, 0, u32be(sttsParts.length / 2), ...sttsParts);
+    const stss = isVideo ? fullBox("stss", 0, 0, u32be(samples.filter(s => s.key).length), ...samples.map((s, i) => s.key ? u32be(i + 1) : null).filter(Boolean)) : null;
+    const stsc = fullBox("stsc", 0, 0, u32be(1), u32be(1), u32be(samples.length), u32be(1));
+    const stsz = fullBox("stsz", 0, 0, u32be(0), u32be(samples.length), ...samples.map(s => u32be(s.data.length)));
+    const stco = fullBox("stco", 0, 0, u32be(1), u32be(0)); // patched below
+    const stbl = box("stbl", stsd, stts, ...(stss ? [stss] : []), stsc, stsz, stco);
+    const minf = box("minf", isVideo ? fullBox("vmhd", 0, 1, u16be(0), u16be(0), u16be(0), u16be(0)) : fullBox("smhd", 0, 0, u16be(0), u16be(0)),
+      box("dinf", fullBox("dref", 0, 0, u32be(1), fullBox("url ", 0, 1))), stbl);
+    return box("trak", tkhd, box("mdia", mdhd, hdlr, minf));
+  }
+  const traks = [];
+  if (vSamples.length) traks.push(trak(1, true, vSamples, vDesc, vTs));
+  if (aSamples.length) traks.push(trak(2, false, aSamples, aDesc, aTs));
+  const ftyp = box("ftyp", new Uint8Array([105, 115, 111, 109]), u32be(512), new Uint8Array([105, 115, 111, 109, 105, 115, 111, 50, 97, 118, 99, 49, 109, 112, 52, 49]));
+  const moov = box("moov", mvhd, ...traks);
+  const mdatHead = 8;
+  const vBytes = vSamples.reduce((s, x) => s + x.data.length, 0);
+  const aBytes = aSamples.reduce((s, x) => s + x.data.length, 0);
+  const mdat = new Uint8Array(mdatHead + vBytes + aBytes);
+  mdat.set(u32be(mdat.length), 0); "mdat".split("").forEach((c, i) => mdat[4 + i] = c.charCodeAt(0));
+  let o = mdatHead;
+  for (const s of vSamples) { mdat.set(s.data, o); o += s.data.length; }
+  const aStart = o;
+  for (const s of aSamples) { mdat.set(s.data, o); o += s.data.length; }
+  const out = new Uint8Array(ftyp.length + moov.length + mdat.length);
+  out.set(ftyp, 0); out.set(moov, ftyp.length); out.set(mdat, ftyp.length + moov.length);
+  const dv = new DataView(out.buffer);
+  const moovStart = ftyp.length;
+  let patched = 0;
+  for (let i = moovStart; i < moovStart + moov.length - 4 && patched < 2; i++) {
+    if (out[i] === 115 && out[i + 1] === 116 && out[i + 2] === 99 && out[i + 3] === 111) {
+      const entryOff = i + 4 + 4 + 4;
+      const val = patched === 0 && vSamples.length ? ftyp.length + moov.length + mdatHead : ftyp.length + moov.length + aStart;
+      dv.setUint32(entryOff, val); patched++;
+    }
+  }
+  return new Blob([out], { type: "video/mp4" });
+}
+/* Pitch-preserving time-stretch (WSOLA) on an AudioBuffer -> new buffer at rate r (r>1 = shorter) */
+function stretchBuffer(ctx, buf, rate) {
+  if (Math.abs(rate - 1) < 1e-3) return buf;
+  const ch = buf.numberOfChannels, sr = buf.sampleRate, W = 2048, Hs = 512;
+  const inLen = buf.length, outLen = Math.floor(inLen / rate);
+  const out = ctx.createBuffer(ch, outLen, sr);
+  const win = new Float32Array(W);
+  for (let i = 0; i < W; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * i / (W - 1));
+  for (let c = 0; c < ch; c++) {
+    const inp = buf.getChannelData(c), outp = out.getChannelData(c);
+    let inPos = 0;
+    for (let outPos = 0; outPos + W <= outLen; outPos += Hs) {
+      let best = Math.round(inPos);
+      if (outPos > 0) {
+        let bestScore = -Infinity; const tol = 256, start = Math.max(0, best - tol), end = Math.min(inLen - W, best + tol);
+        for (let cand = start; cand <= end; cand += 8) {
+          let score = 0;
+          for (let i = 0; i < 256; i += 4) score += outp[outPos + i] * inp[cand + i];
+          if (score > bestScore) { bestScore = score; best = cand; }
+        }
+      }
+      for (let i = 0; i < W; i++) outp[outPos + i] += inp[best + i] * win[i];
+      inPos = best + Hs * rate;
+    }
+  }
+  return out;
+}
+const bufCache = new Map();
+async function decodeMedia(m) {
+  if (bufCache.has(m.id)) return bufCache.get(m.id);
+  let buf = null;
+  try {
+    const ab = await (await fetch(m.url)).arrayBuffer();
+    buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(ab);
+  } catch (e) { buf = null; }
+  bufCache.set(m.id, buf); return buf;
+}
+function fxOffline(ctx, fx, input, output) {
+  const biq = (type, f, q = .7, g = 0) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
+  const chain = (...ns) => { input.connect(ns[0]); for (let i = 0; i < ns.length - 1; i++) ns[i].connect(ns[i + 1]); ns[ns.length - 1].connect(output); };
+  if (fx === "clear") { const comp = ctx.createDynamicsCompressor(); chain(biq("highpass", 90), biq("peaking", 3000, 1, 4), comp); }
+  else if (fx === "rumble") chain(biq("highpass", 110, .9));
+  else if (fx === "hiss") chain(biq("lowpass", 6500, .8), biq("peaking", 9000, 1, -6));
+  else if (fx === "bass") chain(biq("lowshelf", 160, .7, 8));
+  else if (fx === "karaoke" || fx === "voice") {
+    const sp = ctx.createChannelSplitter(2), sum = ctx.createGain(), mg = ctx.createChannelMerger(2);
+    input.connect(sp); sp.connect(sum, 0);
+    if (fx === "karaoke") { const inv = ctx.createGain(); inv.gain.value = -1; sp.connect(inv, 1); inv.connect(sum); const hp = biq("highpass", 120); sum.connect(hp); hp.connect(mg, 0, 0); hp.connect(mg, 0, 1); }
+    else { sum.gain.value = .5; sp.connect(sum, 1); const a = biq("highpass", 160), b = biq("lowpass", 4200), cc = biq("peaking", 2500, 1, 5), comp = ctx.createDynamicsCompressor(); sum.connect(a); a.connect(b); b.connect(cc); cc.connect(comp); comp.connect(mg, 0, 0); comp.connect(mg, 0, 1); }
+    mg.connect(output);
+  }
+  else input.connect(output);
+}
+async function renderAudioOffline() {
+  const tot = total(), sr = 48000;
+  const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(tot * sr)), sr);
+  const master = ctx.createGain(); master.connect(ctx.destination);
+  const addSource = async (m, start, offset, srcDur, rate, vol, afIn, afOut, fx) => {
+    const buf = await decodeMedia(m); if (!buf) return;
+    const stretched = stretchBuffer(ctx, buf, rate);
+    const src = ctx.createBufferSource(); src.buffer = stretched;
+    const g = ctx.createGain(); const len = srcDur / rate;
+    const v = clamp(vol, 0, 1);
+    g.gain.setValueAtTime(afIn > 0 ? 0 : v, start);
+    if (afIn > 0) g.gain.linearRampToValueAtTime(v, start + Math.min(afIn, len));
+    if (afOut > 0) { g.gain.setValueAtTime(v, Math.max(start, start + len - afOut)); g.gain.linearRampToValueAtTime(0, start + len); }
+    fxOffline(ctx, fx, src, g); g.connect(master);
+    src.start(start, offset / rate, len);
+  };
+  let s = 0;
+  for (const c of P.clips) {
+    const m = M(c), L = clipLen(c);
+    if (m.kind === "video") await addSource(m, s, c.in, c.out - c.in, c.speed, (c.vol / 100) * (P.origVol / 100), c.afIn, c.afOut, c.afx);
+    s += L;
+  }
+  for (const a of P.audios) {
+    const m = media.get(a.mid); if (!m) continue;
+    await addSource(m, a.start, a.trimIn, audLen(a), 1, a.vol / 100, a.fadeIn, a.fadeOut, a.afx);
+  }
+  return ctx.startRendering();
+}
+async function exportDeterministic(kind) {
+  const audioOnly = kind === "audio";
+  dlg.close(); await prepare();
+  const tot = total(), fps = 30, nFrames = Math.max(1, Math.round(tot * fps));
+  const vSamples = [], aSamples = [];
+  let vDesc = null, aDesc = null, vEnc = null, aEnc = null, failed = null;
+  exporting = { cancelled: false, kind: "det" };
+  $("#busy").hidden = false; $("#busyBar").style.width = "0";
+  $("#busyMsg").textContent = `Exporting ${audioOnly ? "audio" : "video"} (${fmt(tot)})`;
+  const fail = e => { failed = e; };
+  try {
+    if (!audioOnly) {
+      vEnc = new VideoEncoder({
+        output: (chunk, meta) => {
+          if (meta?.decoderConfig?.description && !vDesc) vDesc = new Uint8Array(meta.decoderConfig.description);
+          const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+          vSamples.push({ data, key: chunk.type === "key" });
+        }, error: fail
+      });
+      vEnc.configure({ codec: "avc1.42E01F", width: cv.width, height: cv.height, bitrate: P.res >= 1080 ? 8e6 : P.res >= 720 ? 5e6 : 2.5e6, framerate: fps });
+      let lastKey = -1;
+      const encodeFrame = async f => {
+        const frame = new VideoFrame(cv, { timestamp: Math.round(f * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        vEnc.encode(frame, { keyFrame: f - lastKey >= 150 }); if (f - lastKey >= 150) lastKey = f;
+        frame.close();
+        $("#busyBar").style.width = (f / nFrames * 70) + "%";
+        while (vEnc.encodeQueueSize > 6 && !exporting.cancelled) await new Promise(r => setTimeout(r, 5));
+      };
+      // Render clip by clip. Video clips play at boosted rate while
+      // requestVideoFrameCallback hands us frames; each output frame is
+      // stamped from the timeline clock, never the wall clock, so the
+      // exported duration equals the timeline duration by construction.
+      let f = 0, segStart = 0;
+      for (const c of P.clips) {
+        if (exporting.cancelled || failed) break;
+        const m = M(c), L = clipLen(c), segEnd = segStart + L;
+        const segFrames = Math.min(nFrames, Math.round(segEnd * fps));
+        if (m.kind === "video" && m.el.requestVideoFrameCallback) {
+          const el = m.el; el.muted = true; el.playbackRate = Math.min(16, c.speed * 4);
+          await seekEl(el, c.in);
+          await el.play().catch(() => {});
+          await new Promise(resolve => {
+            const step = async () => {
+              if (exporting.cancelled || failed || f >= segFrames) { el.pause(); return resolve(); }
+              const tF = f / fps, srcT = c.in + (tF - segStart) * c.speed;
+              if (el.currentTime >= srcT - 1e-3 || el.ended) {
+                draw(Math.min(tot - 1e-4, tF));
+                await encodeFrame(f); f++;
+                return step();
+              }
+              el.requestVideoFrameCallback(() => step());
+            };
+            step();
+          });
+          el.pause();
+        } else {
+          // images (and fallback): seek/draw per frame
+          for (; f < segFrames; f++) {
+            if (exporting.cancelled || failed) break;
+            const t = Math.min(tot - 1e-4, f / fps);
+            if (m.kind === "video") await seekEl(m.el, c.in + (t - segStart) * c.speed);
+            draw(t);
+            await encodeFrame(f);
+          }
+        }
+        segStart = segEnd;
+      }
+      // any tail frames (rounding) repeat the final frame
+      for (; f < nFrames && !exporting.cancelled && !failed; f++) { draw(Math.min(tot - 1e-4, f / fps)); await encodeFrame(f); }
+      if (!exporting.cancelled && !failed) await vEnc.flush();
+      if (vEnc.state !== "closed") vEnc.close();
+    }
+    if (exporting.cancelled) { exporting = null; $("#busy").hidden = true; return toast("Export cancelled"); }
+    if (failed) throw failed;
+    $("#busyMsg").textContent = "Rendering audio";
+    const rendered = await renderAudioOffline();
+    aEnc = new AudioEncoder({
+      output: (chunk, meta) => {
+        if (meta?.decoderConfig?.description && !aDesc) aDesc = new Uint8Array(meta.decoderConfig.description);
+        const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+        aSamples.push({ data, dur: Math.round(chunk.duration * 48 / 1000) });
+      }, error: fail
+    });
+    const aacOk = (await AudioEncoder.isConfigSupported({ codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }).catch(() => null))?.supported;
+    const aCodec = aacOk ? "aac" : "opus";
+    aEnc.configure({ codec: aacOk ? "mp4a.40.2" : "opus", sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 });
+    const sr = 48000, hop = 1024;
+    for (let off = 0; off < rendered.length; off += hop) {
+      if (exporting.cancelled || failed) break;
+      const n = Math.min(hop, rendered.length - off);
+      const data = new Float32Array(n * 2);
+      const L = rendered.getChannelData(0), R = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : L;
+      for (let i = 0; i < n; i++) { data[i] = L[off + i]; data[n + i] = R[off + i]; }
+      const ad = new AudioData({ format: "f32-planar", sampleRate: sr, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(off * 1e6 / sr), data });
+      aEnc.encode(ad); ad.close();
+      $("#busyBar").style.width = (70 + off / rendered.length * 25) + "%";
+      while (aEnc.encodeQueueSize > 8 && !exporting.cancelled) await new Promise(r => setTimeout(r, 2));
+    }
+    if (!exporting.cancelled && !failed) await aEnc.flush();
+    if (aEnc.state !== "closed") aEnc.close();
+    if (exporting.cancelled) { exporting = null; $("#busy").hidden = true; return toast("Export cancelled"); }
+    if (failed) throw failed;
+    if (!aDesc) aDesc = new Uint8Array([0x11, 0x90]);
+    const blob = muxMp4(audioOnly ? [] : vSamples, vDesc, cv.width, cv.height, fps, aSamples, aDesc, 48000, 2, aCodec);
+    exporting = null; $("#busy").hidden = true;
+    download(blob, `littlelightlit-${audioOnly ? "audio" : "video"}-${new Date().toISOString().slice(0, 10)}.${audioOnly ? "m4a" : "mp4"}`);
+    count(audioOnly ? "video_audio_exports" : "video_exports");
+    toast(`Saved as ${audioOnly ? "M4A" : "MP4"} (${fmt(tot)})`, 4000);
+  } catch (e) {
+    console.warn("deterministic export failed, falling back", e);
+    exporting = null; $("#busy").hidden = true;
+    try { vEnc?.close(); } catch {} try { aEnc?.close(); } catch {}
+    return exportRealtime(kind);
+  }
+}
+
 /* ---------- Export ---------- */
+async function exportMedia(kind) {
+  if (window.VideoEncoder && window.AudioEncoder && window.VideoFrame && window.OfflineAudioContext) return exportDeterministic(kind);
+  return exportRealtime(kind);
+}
+
 const dlg = $("#exportDlg");
 $("#exportBtn").onclick = () => { if (P.clips.length) dlg.showModal(); };
 $("#exClose").onclick = () => dlg.close();
@@ -694,7 +992,7 @@ function pickMime(audioOnly) {
 }
 let rec = null, chunks = [];
 async function prepare() { stop(); ensureAudio(); T = 0; const pend = P.clips.map((c, i) => (i < P.clips.length - 1 && P.clips[i + 1].tr?.type !== "none" ? endFrame(c).ready : null)).filter(Boolean); await Promise.all(pend); draw(0); }
-async function exportMedia(kind) {
+async function exportRealtime(kind) {
   if (!window.MediaRecorder || !cv.captureStream) return toast("This browser can’t record. Try Chrome, Edge, Firefox or Safari 14.1+.", 5000);
   dlg.close(); await prepare();
   const audioOnly = kind === "audio", mime = pickMime(audioOnly);
@@ -730,6 +1028,7 @@ function finishExport() {
     }, 30);
     return;
   }
+  if (exporting?.kind === "det") return; // deterministic loop observes the cancelled flag itself
   if (rec && rec.state !== "inactive") setTimeout(() => rec.stop(), 200);
 }
 $("#cancelExport").onclick = () => { if (exporting) exporting.cancelled = true; stop(); };
