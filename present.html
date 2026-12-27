@@ -91,7 +91,7 @@ function sample() {
   menu.items[menu.items.length - 1].action.target = end.id;
   return { title: "Our school garden", canvasBg: "#e9eef5", frames: [big, menu, ...topics, end], path: [big.id, menu.id, ...topics.map(t => t.id), end.id] };
 }
-let saveT = 0; const changed = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify(P)); } catch { toast("Too large to keep as a draft in the browser: use Save.", 5000); } }, 400); };
+let saveT = 0; const changed = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify(LLLPresent.clean(P))); } catch { toast("Too large to keep as a draft in the browser: use Save.", 5000); } }, 400); };
 const download = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 const slug = s => (s || "presentation").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "presentation";
 
@@ -101,7 +101,7 @@ function fitAll() { if (!P.frames.length) return; const cv = $("#cv"), x0 = Math
 function fitFrame(f) { const cv = $("#cv"), h = f.w * FH / FW, k = Math.min((cv.clientWidth - 60) / f.w, (cv.clientHeight - 110) / h); cam = { k, x: (cv.clientWidth - f.w * k) / 2 - f.x * k, y: (cv.clientHeight - h * k) / 2 - f.y * k + 22 }; applyCam(); }
 function drawCanvas() {
   const w = $("#world"); w.innerHTML = ""; const order = new Map(P.path.map((id, i) => [id, i + 1]));
-  P.frames.forEach(f => { const el = document.createElement("div"); el.className = "ef" + (f.id === fsel ? " sel" : "") + (order.has(f.id) ? "" : " off") + (editing?.id === f.id ? " fe" : ""); el.dataset.id = f.id; el.style.cssText = `left:${f.x}px;top:${f.y}px;transform:scale(${f.w / FW});background:${f.bg}`;
+  P.frames.forEach(f => { const el = document.createElement("div"); el.className = "ef" + (f.id === fsel ? " sel" : "") + (order.has(f.id) ? "" : " off") + (editing?.id === f.id ? " fe" : ""); el.dataset.id = f.id; el.style.cssText = `left:${f.x}px;top:${f.y}px;transform:scale(${f.w / FW});background:${LLLPresent.safeColour(f.bg, "#ffffff")}`;
     if (editing && editing.id !== f.id) el.style.opacity = ".35";
     if (!editing) el.innerHTML = `<div class="lbl">${esc(f.name)}</div><div class="num" title="${order.has(f.id) ? "Position in the path" : "Off the path"}">${order.get(f.id) || "–"}</div>`;
     f.items.forEach(it => { const e = LLLPresent.item(it); e.dataset.iid = it.id; if (editing?.id === f.id && it.id === isel) e.classList.add("sel"); el.append(e);
@@ -191,7 +191,7 @@ function all() { drawPath(); drawCanvas(); drawInsp(); $("#cv").style.background
 
 /* ---------- present, share, save ---------- */
 function present(at) { const o = document.createElement("div"); o.className = "pp-show"; document.body.append(o); const exit = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); o.remove(); $("#presentBtn").focus(); };
-  o.requestFullscreen?.().catch(() => {}); LLLPresent.render(o, JSON.parse(JSON.stringify(P)), { onExit: exit, at }); document.addEventListener("fullscreenchange", function f() { if (!document.fullscreenElement && o.isConnected) { o.remove(); } document.removeEventListener("fullscreenchange", f); }); }
+  o.requestFullscreen?.().catch(() => {}); LLLPresent.render(o, LLLPresent.clean(P), { onExit: exit, at }); document.addEventListener("fullscreenchange", function f() { if (!document.fullscreenElement && o.isConnected) { o.remove(); } document.removeEventListener("fullscreenchange", f); }); }
 
 /* ---------- Present a PowerPoint: each slide becomes a frame, read on this device ----------
    Text (titles, bullets and text boxes, with sizes, bold, colours and alignment), shapes, pictures and backgrounds come
@@ -255,20 +255,21 @@ async function importPptx(file, append) {
   if (!append) P = { title: file.name.replace(/\.pptx$/i, ""), canvasBg: "#e9eef5", frames: [], path: [] };
   const y0 = P.frames.length ? Math.max(...P.frames.map(f => f.y + f.w * FH / FW)) + 600 : 0;
   frames.forEach((f, i) => { f.x = (i % 4) * (FW + 300); f.y = y0 + Math.floor(i / 4) * (FH + 400); P.frames.push(f); P.path.push(f.id); });
+  P = LLLPresent.clean(P);
   fsel = frames[0].id; editing = null; changed(); all(); requestAnimationFrame(fitAll);
   toast(`Added ${frames.length} slide${frames.length > 1 ? "s" : ""} as frames, in order. Charts, SmartArt and animations aren’t brought in. Now add zooming, buttons or pop-ups.`, 7000);
 }
 $("#addPptx").onclick = () => $("#pptxIn").click();
 $("#pptxIn").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importPptx(f, $("#pptxIn").dataset.fresh !== "1"); $("#pptxIn").dataset.fresh = ""; };
 $("#presentBtn").onclick = () => present(Math.max(0, P.path.indexOf(fsel)));
-async function presentHTML() { const player = await (await fetch("assets/present-player.js")).text(), data = JSON.parse(JSON.stringify(P));
+async function presentHTML() { const player = await (await fetch("assets/present-player.js")).text(), data = LLLPresent.clean(P);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(data.title)}</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:fixed;inset:0}</style></head><body><div id="p"></div><script>${player.replace(/<\/script/gi, "<\\/script")}<\/script><script>LLLPresent.render(document.getElementById("p"), ${JSON.stringify(data).replace(/</g, "\\u003c")}, { onExit: document.fullscreenElement ? () => document.exitFullscreen() : null });addEventListener("keydown", e => { if (e.key === "f") document.documentElement.requestFullscreen?.(); });<\/script></body></html>`; }
 
 /* ---------- PDF export: each frame drawn on this device as a 16:9 page, with an invisible text layer so the PDF can be
    searched and copied. Pop-up content, which can't open on paper, goes on a "More details" page. ---------- */
 const PW = 1920, PH = 1080, PT_W = 960, PT_H = 540; // pixels drawn, and the page size in points
 function wrap(ctx, text, maxW) { const out = []; for (const para of String(text).replace(/\*\*/g, "").split("\n")) { let line = ""; for (const w of para.split(/\s+/)) { const tryL = line ? line + " " + w : w; if (ctx.measureText(tryL).width > maxW && line) { out.push(line); line = w; } else line = tryL; } out.push(line); } return out; }
-const loadImg = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+const loadImg = src => new Promise(r => { const safe = LLLPresent.safeImageSrc(src); if (!safe) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = safe; });
 async function drawFrame(f) {
   const c = document.createElement("canvas"); c.width = PW; c.height = PH; const x = c.getContext("2d"), k = PW / FW, texts = [];
   x.fillStyle = f.bg || "#ffffff"; x.fillRect(0, 0, PW, PH);
@@ -319,12 +320,12 @@ $("#dlBtn").onclick = async () => { download(new Blob([await presentHTML()], { t
 function overlay(title, inner) { const o = document.createElement("div"); o.className = "ovl"; o.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="bar"><b>${esc(title)}</b><span style="flex:1"></span><button class="btn" data-close>Close</button></div><div class="in">${inner}</div></div>`; document.body.append(o); const close = () => { o.remove(); removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape") close(); }; addEventListener("keydown", k); o.querySelector("[data-close]").onclick = close; o.onclick = e => { if (e.target === o) close(); }; o.querySelector("[data-close]").focus(); return o; }
 $("#shareBtn").onclick = () => { const file = `${slug(P.title)}.html`, o = overlay("Present online", `<p>Your presentation is one HTML file, so anyone with a browser can watch it. Nothing is uploaded by Little Light Lit: you choose where it goes.</p><ol class="hint" style="font-size:13.5px;line-height:1.55"><li><b>Download</b> the presentation.</li><li>Put the file online, for example in a GitHub Pages site, Google Sites (as an embedded file) or your school’s website.</li><li>Share its address. Viewers press → to follow your path and click buttons to explore.</li></ol><h3 style="font-size:14px;margin:12px 0 4px">Embed code</h3><code class="emb" id="emb">&lt;iframe src="https://your-site.example/${esc(file)}" title="${esc(P.title)}" style="width:100%;aspect-ratio:16/9;border:0" allowfullscreen loading="lazy"&gt;&lt;/iframe&gt;</code><div class="row"><button class="btn primary" data-a="dl">Download</button><button class="btn" data-a="copy">Copy embed code</button></div>`);
   o.addEventListener("click", async e => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "dl") $("#dlBtn").click(); if (a === "copy") { await navigator.clipboard.writeText(o.querySelector("#emb").textContent); toast("Embed code copied"); } }); };
-$("#saveBtn").onclick = () => { download(new Blob([JSON.stringify({ kind: "littlelightlit-present", v: 1, present: P }, null, 1)], { type: "application/json" }), `${slug(P.title)}.present.json`); toast("Saved. Open this file here to keep editing."); };
+$("#saveBtn").onclick = () => { download(new Blob([JSON.stringify({ kind: "littlelightlit-present", v: 1, present: LLLPresent.clean(P) }, null, 1)], { type: "application/json" }), `${slug(P.title)}.present.json`); toast("Saved. Open this file here to keep editing."); };
 $("#openBtn").onclick = () => $("#openIn").click();
 $("#openIn").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.kind !== "littlelightlit-present") throw 0; start(d.present); toast("Presentation opened"); } catch { toast("That file isn’t a Little Light Lit presentation."); } };
 addEventListener("keydown", e => { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $(".ovl") || $(".pp-show")) return; if ((e.key === "Delete" || e.key === "Backspace") && editing && item()) { editing.items = editing.items.filter(x => x !== item()); isel = null; changed(); all(); } if (e.key === "Escape" && editing) { editing = null; isel = null; all(); fitAll(); } });
 addEventListener("resize", () => editing ? fitFrame(editing) : fitAll());
-function start(p) { P = p; P.path ||= P.frames.map(f => f.id); fsel = null; isel = null; editing = null; all(); requestAnimationFrame(fitAll); changed(); }
+function start(p) { P = LLLPresent.clean(p); fsel = null; isel = null; editing = null; all(); requestAnimationFrame(fitAll); changed(); }
 (() => { let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch {}
   P = blank(); all(); requestAnimationFrame(fitAll);
   const o = overlay("Present", `<p>Zooming presentations with interactive buttons, pop-ups and your own path.</p><div class="start">${d ? `<button data-s="draft"><b>Carry on</b><small>“${esc(d.title)}”</small></button>` : ""}<button data-s="blank"><b>Blank</b><small>Start with one frame</small></button><button data-s="sample"><b>Sample tour</b><small>A menu, choose-your-path topics, pop-ups and zooming</small></button><button data-s="pptx"><b>From PowerPoint</b><small>Turn a .pptx into a zooming presentation</small></button>${d ? `<button data-s="discard"><b>Discard draft</b><small>Remove the saved draft</small></button>` : ""}</div>`);
