@@ -74,6 +74,16 @@
    every export, so learners see exactly what you previewed. Everything stays on this device. */
 const $ = s => document.querySelector(s), uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/* Shared course/Motion files are untrusted: image/audio sources are allowlisted by the
+   player (data:image/... or https:) and assigned as DOM properties, never interpolated
+   into HTML. scrubSrcs drops unsafe sources so they never persist in the draft, a saved
+   file or an export. */
+const safeImageSrc = v => LLLCourse.safeImageSrc(v), safeAudioSrc = v => LLLCourse.safeAudioSrc(v);
+function scrubSrcs(c) { (c?.blocks || []).forEach(b => { if (!b || typeof b !== "object") return;
+  if ("src" in b) b.src = b.type === "video" ? LLLCourse.safeVideoSrc(b.src) : safeImageSrc(b.src);
+  (Array.isArray(b.objects) ? b.objects : []).forEach(o => { if (o && "src" in o) o.src = safeImageSrc(o.src); });
+  if (b.type === "simulation") (Array.isArray(b.steps) ? b.steps : []).forEach(st => { if (st && "src" in st) st.src = safeImageSrc(st.src); });
+  if (b.narration?.src) b.narration.src = safeAudioSrc(b.narration.src); }); return c; }
 const toast = (t, ms = 3200) => { const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), ms); };
 const DRAFT = "littlelightlit-course-draft";
 let C = null;
@@ -107,7 +117,7 @@ const make = k => { const d = TYPES[k][3](); return { id: uid(), type: d.type ||
 
 /* ---------- saving: autosave a draft in this browser; files for keeping ---------- */
 let saveT = 0;
-function changed() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify(C)); } catch { toast("This course is too large to keep as a draft in the browser. Use Save to keep a file.", 6000); } }, 400); }
+function changed() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify(scrubSrcs(JSON.parse(JSON.stringify(C))))); } catch { toast("This course is too large to keep as a draft in the browser. Use Save to keep a file.", 6000); } }, 400); }
 const download = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 const slug = s => (s || "course").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "course";
 async function readImage(file, max = 1600) { // pictures are shrunk to keep courses small
@@ -131,7 +141,7 @@ function list(arr, makeItem, render, addLabel, re) {
   arr.forEach((it, i) => { const d = document.createElement("div"); d.className = "item"; render(d, it, i); const x = document.createElement("button"); x.className = "ib x"; x.textContent = "✕"; x.setAttribute("aria-label", "Remove"); x.onclick = () => { arr.splice(i, 1); changed(); re(); }; d.append(x); box.append(d); });
   const add = document.createElement("button"); add.className = "btn mini"; add.textContent = addLabel; add.onclick = () => { arr.push(makeItem()); changed(); re(); }; box.append(add); return box;
 }
-const imgField = (b, key, label, re) => { const w = document.createElement("div"); w.className = "fld"; w.innerHTML = `<span>${esc(label)}</span>`; if (b[key]) { const im = document.createElement("img"); im.src = b[key]; im.style.cssText = "max-height:120px;border-radius:8px;justify-self:start"; w.append(im); } const btn = document.createElement("button"); btn.className = "btn mini"; btn.textContent = b[key] ? "Change picture" : "Choose a picture"; btn.onclick = async () => { const d = await pickImage(); if (d) { b[key] = d; changed(); re(); } }; w.append(btn); return w; };
+const imgField = (b, key, label, re) => { const w = document.createElement("div"); w.className = "fld"; w.innerHTML = `<span>${esc(label)}</span>`; if (safeImageSrc(b[key])) { const im = document.createElement("img"); im.src = safeImageSrc(b[key]); im.style.cssText = "max-height:120px;border-radius:8px;justify-self:start"; w.append(im); } const btn = document.createElement("button"); btn.className = "btn mini"; btn.textContent = b[key] ? "Change picture" : "Choose a picture"; btn.onclick = async () => { const d = await pickImage(); if (d) { b[key] = d; changed(); re(); } }; w.append(btn); return w; };
 
 /* ---------- each block's editor ---------- */
 function editor(b, body, re) {
@@ -147,7 +157,8 @@ function editor(b, body, re) {
   if (t === "timeline") { titled(); add(list(b.events, () => ({ date: "", title: "", body: "" }), (d, it) => d.append(h2(fld("Date", it.date, v => it.date = v), fld("Title", it.title, v => it.title = v)), fld("Details", it.body, v => it.body = v, "textarea", { rows: 2 })), "Add event", re)); }
   if (t === "labelled") {
     titled(); add(imgField(b, "src", "Picture", re), fld("Description for screen readers", b.alt, v => b.alt = v));
-    if (b.src) { const box = document.createElement("div"); box.className = "simbox"; box.innerHTML = `<img src="${b.src}" alt="">` + b.pins.map((p, i) => `<span style="position:absolute;left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#c23a22;color:#fff;display:grid;place-items:center;font-weight:800;border:2px solid #fff">${i + 1}</span>`).join("");
+    if (safeImageSrc(b.src)) { const box = document.createElement("div"); box.className = "simbox"; const lim = document.createElement("img"); lim.src = safeImageSrc(b.src); lim.alt = ""; box.append(lim);
+      b.pins.forEach((p, i) => { const pin = document.createElement("span"); pin.textContent = i + 1; pin.style.cssText = `position:absolute;left:${Math.max(0, Math.min(100, +p.x || 0))}%;top:${Math.max(0, Math.min(100, +p.y || 0))}%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#c23a22;color:#fff;display:grid;place-items:center;font-weight:800;border:2px solid #fff`; box.append(pin); });
       box.onclick = e => { const r = box.getBoundingClientRect(); b.pins.push({ x: +((e.clientX - r.left) / r.width * 100).toFixed(1), y: +((e.clientY - r.top) / r.height * 100).toFixed(1), title: `Label ${b.pins.length + 1}`, body: "" }); changed(); re(); };
       add(note("Click the picture to add a numbered label."), box, list(b.pins, null, (d, p, i) => d.append(fld(`Label ${i + 1}`, p.title, v => p.title = v), fld("Details", p.body, v => p.body = v, "textarea", { rows: 2 })), "", re)); body.querySelector(".items > .btn:last-child")?.remove(); }
   }
@@ -174,7 +185,7 @@ function questionEditor(b, add, re) {
 }
 // drag a rectangle on a picture; values are percentages
 function rectPicker(src, z, set) {
-  const box = document.createElement("div"); box.className = "simbox"; box.innerHTML = `<img src="${src}" alt=""><div class="r"></div>`; const r = box.querySelector(".r");
+  const box = document.createElement("div"); box.className = "simbox"; const rim = document.createElement("img"); rim.src = safeImageSrc(src); rim.alt = ""; const r = document.createElement("div"); r.className = "r"; box.append(rim, r);
   const show = q => Object.assign(r.style, { left: q.x + "%", top: q.y + "%", width: q.w + "%", height: q.h + "%" }); show(z || { x: 0, y: 0, w: 0, h: 0 });
   let s0 = null; const pt = e => { const b = box.getBoundingClientRect(); return { x: Math.max(0, Math.min(100, (e.clientX - b.left) / b.width * 100)), y: Math.max(0, Math.min(100, (e.clientY - b.top) / b.height * 100)) }; };
   box.onpointerdown = e => { s0 = pt(e); box.setPointerCapture(e.pointerId); };
@@ -186,7 +197,7 @@ function rectPicker(src, z, set) {
 function stageEditor(objs, at, sel, onSel, onMove, bg) {
   const st = document.createElement("div"); st.className = "stagex"; if (bg) st.style.background = bg;
   objs.forEach(o => { const p = at(o), e = document.createElement("div"); e.className = "ob" + (o.id === sel ? " sel" : ""); e.style.cssText += `left:${p.x}%;top:${p.y}%;width:${o.w}%;height:${o.h}%;font-size:${(o.size || 16) * .7}px;background:${p.fill || "transparent"};color:${p.color || "inherit"};opacity:${p.opacity ?? 1};transform:scale(${p.scale ?? 1}) rotate(${p.rotate ?? 0}deg)`;
-    if (o.kind === "image" && o.src) e.innerHTML = `<img src="${o.src}" alt="">`; else e.textContent = o.text || "";
+    if (o.kind === "image" && safeImageSrc(o.src)) { const oim = document.createElement("img"); oim.src = safeImageSrc(o.src); oim.alt = ""; e.append(oim); } else if (o.kind !== "image") e.textContent = o.text || "";
     // select on release, not on press: selecting redraws the editor, which would end the drag before it starts
     e.onpointerdown = ev => { ev.preventDefault(); const b = st.getBoundingClientRect(), sx = ev.clientX, sy = ev.clientY, ox = p.x, oy = p.y; e.setPointerCapture(ev.pointerId); delete e.dataset.nx;
       e.onpointermove = m => { const nx = Math.max(-o.w / 2, Math.min(100 - o.w / 2, ox + (m.clientX - sx) / b.width * 100)), ny = Math.max(-o.h / 2, Math.min(100 - o.h / 2, oy + (m.clientY - sy) / b.height * 100)); e.style.left = nx + "%"; e.style.top = ny + "%"; e.dataset.nx = nx; e.dataset.ny = ny; };
@@ -248,7 +259,7 @@ function animEditor(b, body, re) {
   imp.onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { const f = i.files[0]; if (!f) return; try {
     const d = JSON.parse(await f.text()); if (d.kind !== "littlelightlit-motion") throw 0; const M = d.motion, S = M.scenes[d.scene || 0] || M.scenes[0], kx = 100 / M.w, ky = 100 / M.h, ks = 700 / M.w; let skipped = 0;
     b.duration = Math.max(.5, +S.duration || 3); b.bg = S.bg || M.bg; b.title ||= M.title;
-    b.objects = S.objects.filter(o => o.kind !== "symbol" || (skipped++, false)).map(o => ({ id: uid(), kind: o.kind === "image" ? "image" : o.kind === "text" ? "text" : "shape", text: o.text || "", src: o.src, alt: o.alt, w: +(o.w * kx).toFixed(1), h: +(o.h * ky).toFixed(1), size: Math.max(8, Math.round((o.size || 32) * ks)), fill: o.kind === "text" ? "transparent" : o.fill, color: o.color, keys: (o.keys || []).map(k => ({ t: k.t, x: +(k.x * kx).toFixed(1), y: +(k.y * ky).toFixed(1), scale: k.scale ?? 1, rotate: k.rotate ?? 0, opacity: k.opacity ?? 1, ease: k.ease })) }));
+    b.objects = S.objects.filter(o => o.kind !== "symbol" || (skipped++, false)).map(o => ({ id: uid(), kind: o.kind === "image" ? "image" : o.kind === "text" ? "text" : "shape", text: o.text || "", src: safeImageSrc(o.src), alt: typeof o.alt === "string" ? o.alt : "", w: +(o.w * kx).toFixed(1), h: +(o.h * ky).toFixed(1), size: Math.max(8, Math.round((o.size || 32) * ks)), fill: o.kind === "text" ? "transparent" : o.fill, color: o.color, keys: (o.keys || []).map(k => ({ t: k.t, x: +(k.x * kx).toFixed(1), y: +(k.y * ky).toFixed(1), scale: k.scale ?? 1, rotate: k.rotate ?? 0, opacity: k.opacity ?? 1, ease: k.ease })) }));
     changed(); re(); toast(`Imported “${S.name}” from Motion${skipped ? `. ${skipped} symbol${skipped > 1 ? "s were" : " was"} left out: Course animations don’t use symbols` : ""}.`, 6000);
   } catch { toast("That file isn’t a Little Light Lit Motion file."); } }; i.click(); };
   bar.append(pv, imp); body.append(bar);
@@ -284,7 +295,7 @@ function narrationEditor(b, box, re) {
   if (mode === "tts") box.append(h2(fld("Speed", n.rate || 1, v => n.rate = v, "select", { options: [["0.8", "Slower"], ["1", "Normal"], ["1.2", "Faster"]] }), fld("Language code", n.lang || "en-GB", v => n.lang = v)), note("Learners press Listen. The text of the block is read; edit the transcript to change what is said."));
   if (mode === "audio" || (n.mode === "audio")) {
     const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center";
-    if (n.src) { const a = document.createElement("audio"); a.controls = true; a.src = n.src; a.style.height = "34px"; row.append(a); }
+    if (safeAudioSrc(n.src)) { const a = document.createElement("audio"); a.controls = true; a.src = safeAudioSrc(n.src); a.style.height = "34px"; row.append(a); }
     const up = document.createElement("button"); up.className = "btn mini"; up.textContent = n.src ? "Replace with a file" : "Upload audio"; up.onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = "audio/*"; i.onchange = () => { const f = i.files[0]; if (!f) return; if (f.size > 8 * 1024 * 1024) return toast("Keep narration files under 8 MB, for example by recording in mono."); const r = new FileReader(); r.onload = () => { n.src = r.result; n.tts = false; changed(); re(); }; r.readAsDataURL(f); }; i.click(); };
     const rec = document.createElement("button"); rec.className = "btn mini"; rec.textContent = "● Record";
     rec.onclick = async () => {
@@ -325,7 +336,7 @@ $("#addVar").onclick = () => { C.vars.push({ name: `score${C.vars.length ? C.var
 for (const [k, [g, ic, name]] of Object.entries(TYPES)) { const b = document.createElement("button"); b.innerHTML = `<span aria-hidden="true">${ic}</span>${esc(name)}`; b.onclick = () => { const nb = make(k); C.blocks.push(nb); changed(); renderBlocks(); document.getElementById("e-" + nb.id)?.scrollIntoView({ behavior: "smooth", block: "center" }); document.querySelector(`#e-${nb.id} input, #e-${nb.id} textarea`)?.focus({ preventScroll: true }); }; document.querySelector(`[data-g="${g}"]`).append(b); }
 
 /* ---------- preview and export ---------- */
-const clean = () => JSON.parse(JSON.stringify(C, (k, v) => k.startsWith("_") ? undefined : v));
+const clean = () => scrubSrcs(JSON.parse(JSON.stringify(C, (k, v) => k.startsWith("_") ? undefined : v)));
 $("#previewBtn").onclick = () => { const o = document.createElement("div"); o.className = "ovl"; o.innerHTML = `<div class="bar"><b>Preview</b><span class="spacer" style="flex:1"></span><button class="btn" id="closePv">Close preview</button></div><div id="pvRoot"></div>`; document.body.append(o); LLLCourse.render(o.querySelector("#pvRoot"), clean(), { scorm: false }); const close = () => { o.remove(); removeEventListener("keydown", k); $("#previewBtn").focus(); }, k = e => { if (e.key === "Escape") close(); }; o.querySelector("#closePv").onclick = close; addEventListener("keydown", k); o.querySelector("#closePv").focus(); };
 async function courseHTML(data, sls) {
   const player = await (await fetch("assets/course-player.js")).text();
@@ -351,7 +362,7 @@ $("#openBtn").onclick = () => $("#openIn").click();
 $("#openIn").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.kind !== "littlelightlit-course") throw 0; load(d.course); toast("Course opened"); } catch { toast("That file isn’t a Little Light Lit course."); } };
 
 /* ---------- start ---------- */
-function load(c) { C = { title: "Untitled course", intro: "", accent: "#c23a22", passMark: 60, vars: [], blocks: [], ...c }; renderSettings(); renderBlocks(); changed(); }
+function load(c) { C = scrubSrcs({ title: "Untitled course", intro: "", accent: "#c23a22", passMark: 60, vars: [], blocks: [], ...c }); renderSettings(); renderBlocks(); changed(); }
 function sample() {
   const sc = make("scene"), btn = sc.objects[0]; btn.text = "Reveal the answer"; const L = { id: uid(), name: "Answer", visible: false }; sc.layers.push(L);
   sc.objects.push({ id: uid(), kind: "shape", text: "Clouds form when water vapour condenses. You’ve clicked {{clicks}} time(s).", x: 15, y: 62, w: 70, h: 26, size: 16, layer: L.id, states: { normal: { fill: "#fff4dc", color: "#6b4400" } } });

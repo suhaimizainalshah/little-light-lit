@@ -49,6 +49,21 @@
   const mix = (c, t, f) => "#" + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - f) + parseInt(t.slice(i, i + 2), 16) * f).toString(16).padStart(2, "0")).join("");
   const fit = (c, toward, against) => { for (let f = 0; f <= 1; f += .05) { const m = mix(c, toward, f); if (ratio(m, against) >= 4.5) return m; } return toward; };
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  /* Shared course/Motion files are untrusted input (same class as the Present/Motion
+     shared-JSON XSS): media sources are allowlisted (data:image/... or https:) and
+     assigned as DOM properties/attributes, never interpolated into HTML, so a crafted
+     src cannot break out into onerror or another attribute. */
+  const safeMediaSrc = (v, kind, types) => {
+    if (typeof v !== "string") return "";
+    const t = v.trim();
+    if (!t || /[\u0000-\u0020\u007f"'<>\\]/.test(t)) return "";
+    const data = new RegExp(`^data:${kind}/(?:${types})(;[^,]*)?,(.*)$`, "i").exec(t);
+    if (data) return /;base64$/i.test(data[1] || "") && !/^[A-Za-z0-9+/]+={0,2}$/.test(data[2]) ? "" : t;
+    try { const u = new URL(t); return u.protocol === "https:" && !u.username && !u.password ? u.href : ""; } catch { return ""; }
+  };
+  const safeImageSrc = v => safeMediaSrc(v, "image", "png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\\.microsoft\\.icon|svg\\+xml");
+  const safeAudioSrc = v => safeMediaSrc(v, "audio", "mpeg|mp3|wav|x-wav|ogg|webm|mp4|aac|flac");
+  const safeVideoSrc = v => safeMediaSrc(v, "video", "mp4|webm|ogg");
   // simple formatting: **bold**, _italic_, [link](https://…), "- " lists, blank lines between paragraphs
   const md = s => esc(s).split(/\n{2,}/).map(p => /^- /m.test(p) ? `<ul>${p.split(/\n/).filter(l => l.trim()).map(l => `<li>${inl(l.replace(/^- /, ""))}</li>`).join("")}</ul>` : `<p>${inl(p).replace(/\n/g, "<br>")}</p>`).join("");
   const inl = s => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\W)_(.+?)_(?=\W|$)/g, "$1<i>$2</i>").replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
@@ -98,7 +113,7 @@
   function narrate(sec, b) {
     const n = b.narration; if (!n || (!n.src && !n.tts)) return;
     const bar = h("div", { class: "cp-narr" }), script = n.transcript || (n.tts ? spoken(b) : "");
-    if (n.src) bar.append(h("audio", { controls: true, preload: "none", src: n.src, "aria-label": "Narration" }));
+    const narrSrc = safeAudioSrc(n.src); if (narrSrc) bar.append(h("audio", { controls: true, preload: "none", src: narrSrc, "aria-label": "Narration" }));
     else if (n.tts && "speechSynthesis" in window) {
       const btn = h("button", { class: "cp-btn", type: "button", "aria-pressed": "false" }, "▶ Listen");
       btn.onclick = () => { const on = btn.getAttribute("aria-pressed") === "true"; speechSynthesis.cancel(); if (on) { btn.setAttribute("aria-pressed", "false"); btn.textContent = "▶ Listen"; return; } const u = new SpeechSynthesisUtterance(script); u.lang = n.lang || document.documentElement.lang || "en"; u.rate = +n.rate || 1; u.onend = u.onerror = () => { btn.setAttribute("aria-pressed", "false"); btn.textContent = "▶ Listen"; }; speechSynthesis.speak(u); btn.setAttribute("aria-pressed", "true"); btn.textContent = "■ Stop"; };
@@ -137,11 +152,11 @@
   const R = {
     heading(s, b) { s.append(h(b.level === 3 ? "h3" : "h2", {}, esc(b.text))); },
     text(s, b, S, u, interp) { s.innerHTML = md(interp(b.text)); },
-    image(s, b) { if (!b.src) return; const f = h("figure", { style: "margin:0" }); f.append(h("img", { src: b.src, alt: b.alt || "" })); if (b.caption) f.append(h("figcaption", {}, esc(b.caption))); s.append(f); },
+    image(s, b) { const src = safeImageSrc(b.src); if (!src) return; const f = h("figure", { style: "margin:0" }); f.append(h("img", { src, alt: b.alt || "" })); if (b.caption) f.append(h("figcaption", {}, esc(b.caption))); s.append(f); },
     video(s, b) {
       const y = /(?:youtu\.be\/|v=|embed\/)([\w-]{11})/.exec(b.url || "");
       if (y) s.innerHTML = `<div style="position:relative;aspect-ratio:16/9"><iframe src="https://www.youtube-nocookie.com/embed/${y[1]}" title="${esc(b.title || "Video")}" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:12px" allow="fullscreen; picture-in-picture" allowfullscreen></iframe></div>`;
-      else if (b.src || b.url) s.innerHTML = `<video controls playsinline style="width:100%;border-radius:12px" src="${esc(b.src || b.url)}">${b.captions ? `<track kind="captions" src="${esc(b.captions)}" default>` : ""}</video>`;
+      else { const vsrc = safeVideoSrc(b.src || b.url); if (vsrc) { const v = h("video", { controls: true, playsinline: true, style: "width:100%;border-radius:12px", src: vsrc }); const cap = safeMediaSrc(b.captions, "text", "vtt"); if (cap) v.append(h("track", { kind: "captions", src: cap, default: true })); s.append(v); } }
       if (b.caption) s.append(h("p", { style: "color:var(--mu);font-size:.9rem" }, esc(b.caption)));
     },
     accordion(s, b) { if (b.title) s.append(h("h2", {}, esc(b.title))); (b.items || []).forEach(it => { const d = h("details"); d.append(h("summary", {}, esc(it.title)), h("div", {}, md(it.body))); s.append(d); }); },
@@ -166,7 +181,7 @@
     },
     timeline(s, b) { if (b.title) s.append(h("h2", {}, esc(b.title))); s.append(h("ol", { class: "cp-tl" }, (b.events || []).map(e => `<li><b>${esc(e.date)}</b><h3>${esc(e.title)}</h3>${md(e.body)}</li>`).join(""))); },
     labelled(s, b) {
-      if (b.title) s.append(h("h2", {}, esc(b.title))); if (!b.src) return; const w = h("div", { class: "cp-lg" }); w.append(h("img", { src: b.src, alt: b.alt || "" }));
+      if (b.title) s.append(h("h2", {}, esc(b.title))); const lsrc = safeImageSrc(b.src); if (!lsrc) return; const w = h("div", { class: "cp-lg" }); w.append(h("img", { src: lsrc, alt: b.alt || "" }));
       const pop = h("div", { class: "cp-pop", "aria-live": "polite", hidden: true });
       (b.pins || []).forEach((p, i) => { const btn = h("button", { class: "cp-pin", type: "button", style: `left:${p.x}%;top:${p.y}%`, "aria-label": `${i + 1}: ${p.title}`, "aria-expanded": "false", onclick: () => { const open = btn.getAttribute("aria-expanded") === "true"; w.querySelectorAll(".cp-pin").forEach(x => x.setAttribute("aria-expanded", "false")); if (open) { pop.hidden = true; return; } btn.setAttribute("aria-expanded", "true"); pop.hidden = false; pop.innerHTML = `<h3>${i + 1}. ${esc(p.title)}</h3>${md(p.body)}`; } }, String(i + 1)); w.append(btn); });
       s.append(w, pop);
@@ -218,7 +233,7 @@
           its.forEach(it => { const r = h("div", { class: "cp-row" }); r.append(h("span", { style: "flex:1" }, esc(it.text)), h("select", { "aria-label": `Category for ${it.text}` }, `<option value="">Choose…</option>${cats.map(c => `<option>${esc(c)}</option>`).join("")}`)); r.dataset.cat = it.cat; fs.append(r); });
           sub.onclick = () => { const rows = [...fs.querySelectorAll(".cp-row")]; if (rows.some(r => !r.querySelector("select").value)) return; done(rows.every(r => r.querySelector("select").value === r.dataset.cat)); };
         } else if (t === "hotspot") {
-          const w = h("div", { class: "cp-hot", role: "img", "aria-label": b.alt || "Picture to click" }); w.append(h("img", { src: b.src || "", alt: "" })); let pt = null; const mark = h("span", { class: "cp-mark", hidden: true }); w.append(mark);
+          const w = h("div", { class: "cp-hot", role: "img", "aria-label": b.alt || "Picture to click" }); w.append(h("img", { src: safeImageSrc(b.src), alt: "" })); let pt = null; const mark = h("span", { class: "cp-mark", hidden: true }); w.append(mark);
           w.onclick = e => { const r = w.getBoundingClientRect(); pt = { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 }; mark.hidden = false; mark.style.left = pt.x + "%"; mark.style.top = pt.y + "%"; };
           fs.append(w, h("p", { style: "color:var(--mu);font-size:.9rem" }, "Click the right place on the picture, then check your answer."));
           sub.onclick = () => { if (!pt) return; const z = b.target || { x: 0, y: 0, w: 0, h: 0 }; done(pt.x >= z.x && pt.x <= z.x + z.w && pt.y >= z.y && pt.y <= z.y + z.h); };
@@ -254,7 +269,7 @@
       const fire = (o, ev) => rulesFor(o, ev).forEach(r => { if (test(r.cond)) (r.then || []).forEach(act); });
       (b.objects || []).forEach(o => {
         const clickable = (b.rules || []).some(r => r.obj === o.id && r.event === "click"), e = h(clickable ? "button" : "div", { class: "cp-obj", type: clickable ? "button" : null, "data-id": o.id });
-        if (o.kind === "image" && o.src) e.append(h("img", { src: o.src, alt: o.alt || "" }));
+        if (o.kind === "image" && safeImageSrc(o.src)) e.append(h("img", { src: safeImageSrc(o.src), alt: o.alt || "" }));
         if (clickable) e.addEventListener("click", () => { e.dataset.visited = "1"; if (!["selected"].includes(e.dataset.state)) e.dataset.state = (o.states?.visited ? "visited" : e.dataset.state || "normal"); draw(o); fire(o.id, "click"); });
         e.addEventListener("mouseenter", () => { if ((e.dataset.state || "normal") === "normal" && o.states?.hover) { e.dataset.state = "hover"; draw(o); } fire(o.id, "hover"); });
         e.addEventListener("mouseleave", () => { if (e.dataset.state === "hover") { e.dataset.state = e.dataset.visited && o.states?.visited ? "visited" : "normal"; draw(o); } });
@@ -271,7 +286,7 @@
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
       (b.objects || []).forEach(o => {
         const e = h("div", { class: "cp-obj", style: `left:0;top:0;width:${o.w}%;height:${o.h}%;font-size:${o.size || 18}px;background:${o.fill || "transparent"};color:${o.color || "inherit"}` });
-        if (o.kind === "image" && o.src) e.append(h("img", { src: o.src, alt: o.alt || "" })); else e.textContent = o.text || "";
+        if (o.kind === "image" && safeImageSrc(o.src)) e.append(h("img", { src: safeImageSrc(o.src), alt: o.alt || "" })); else if (o.kind !== "image") e.textContent = o.text || "";
         const kf = (o.keys || []).slice().sort((a, c) => a.t - c.t); if (!kf.length) kf.push({ t: 0, x: 10, y: 10, scale: 1, rotate: 0, opacity: 1 });
         // each keyframe can have its own easing, used from that keyframe to the next
         const frame = k => ({ offset: Math.min(1, Math.max(0, k.t * 1000 / dur)), left: k.x + "%", top: k.y + "%", transform: `scale(${k.scale ?? 1}) rotate(${k.rotate ?? 0}deg)`, opacity: k.opacity ?? 1, easing: k.ease || b.easing || "ease-in-out" });
@@ -296,7 +311,7 @@
       modes.forEach(m => seg.append(h("button", { type: "button", "aria-pressed": m === mode, onclick: () => { mode = m; seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.textContent === names[m])); start(); } }, names[m])));
       const box2 = st => { const z = st.target || { x: 40, y: 40, w: 20, h: 10 }; Object.assign(tgt.style, { left: z.x + "%", top: z.y + "%", width: z.w + "%", height: z.h + "%" }); };
       const show = () => {
-        clearTimeout(timer); const st = steps[i]; img.src = st.src || ""; img.alt = `Step ${i + 1}: ${st.instruction || ""}`; box2(st); misses = 0;
+        clearTimeout(timer); const st = steps[i]; img.src = safeImageSrc(st.src); img.alt = `Step ${i + 1}: ${st.instruction || ""}`; box2(st); misses = 0;
         info.innerHTML = `<b>Step ${i + 1} of ${steps.length}.</b> ${esc(st.instruction || "")}`; tgt.hidden = mode === "test" || mode === "try"; if (mode === "watch") tgt.hidden = false;
         typing.hidden = st.kind !== "type" || mode === "watch"; typing.innerHTML = ""; if (!typing.hidden) { const inp = h("input", { class: "cp-blank", "aria-label": "Type here", style: "width:16em" }), go = h("button", { class: "cp-btn pri", type: "button" }, "Enter"); const chk = () => { if (inp.value.trim().toLowerCase() === String(st.text || "").trim().toLowerCase()) next(true); else wrong(); }; go.onclick = chk; inp.onkeydown = e => { if (e.key === "Enter") chk(); }; typing.append(inp, go); }
         if (mode === "watch") timer = setTimeout(() => next(true), (+b.watchDelay || 2.5) * 1000);
@@ -309,5 +324,5 @@
       box.append(seg, info, shot, typing, nav); s.append(box); start();
     },
   };
-  window.LLLCourse = { render, css: CSS };
+  window.LLLCourse = { render, css: CSS, safeImageSrc, safeAudioSrc, safeVideoSrc };
 })();
