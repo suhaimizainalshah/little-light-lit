@@ -366,8 +366,8 @@ function wand(w, sx, sy, tol, global) {
 }
 async function removeBg() {
   const l = layer(); if (!l) return; const P = pix.get(l.mid); busy("Getting the background remover ready…");
-  try { const lib = await import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm"); const blob = await new Promise(r => P.work.toBlob(r, "image/png")); const out = await lib.removeBackground(blob, { model: "isnet_fp16", output: { format: "image/png", quality: 1 }, progress: (k, c, t) => { $("#busyMsg").textContent = k.startsWith("fetch") ? `Downloading the AI model (first time only) ${t ? Math.round(c / t * 100) : 0}%` : "Removing background…"; } });
-    const bmp = await createImageBitmap(out); if (edit) pushPix(); else { edit = null; } const x = P.work.getContext("2d"); x.clearRect(0, 0, P.work.width, P.work.height); x.drawImage(bmp, 0, 0, P.work.width, P.work.height); designSrc.steps.add("background removal (on-device AI)"); toast("Background removed"); }
+  try { const { cutout } = await import("./assets/cutout.js"); const out = await cutout(P.work, pct => { $("#busyMsg").textContent = pct < 100 ? `Loading the AI model (first time only) ${pct}%` : "Removing background…"; });
+    if (edit) pushPix(); else { edit = null; } const x = P.work.getContext("2d"); x.clearRect(0, 0, P.work.width, P.work.height); x.drawImage(out, 0, 0); designSrc.steps.add("background removal (on-device AI)"); toast("Background removed"); }
   catch (err) { console.error(err); toast("Background removal needs an internet connection the first time. Try the colour remover instead."); }
   busy(false); draw();
 }
