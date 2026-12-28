@@ -3,7 +3,7 @@
    Only the site's own files and libraries are kept here, never your documents. tests/test_offline.py checks that both lists are complete. */
 const CACHE = "lll-offline-1", SLOW = 5000;
 const PAGES = [
-  "./", "360.html", "3d.html", "animate.html", "assets/animate-art.js", "assets/animate-strokes.js", "assets/compact.js", "assets/course-player.js",
+  "./", "360.html", "3d.html", "animate.html", "assets/animate-art.js", "assets/animate-strokes.js", "assets/compact.js", "assets/course-player.js", "assets/cutout.js",
   "assets/darkroom.js", "assets/fonts.css", "assets/gifmaker.js", "assets/gifpanel.js", "assets/handoff360.js", "assets/labels.js",
   "assets/lesson-player.js", "assets/littlelightlit-ux.js", "assets/littlelightlit.css", "assets/logo.png", "assets/motion-player.js", "assets/nav.js",
   "assets/offline.js", "assets/photos-pdf.js", "assets/present-player.js", "assets/recut.js", "assets/schibsted-grotesk-latin-400-normal.woff2",
@@ -56,23 +56,22 @@ const LARGE = [
   "assets/roboto-latin-ext-700-italic.woff2", "assets/roboto-latin-ext-700-normal.woff2", "vendor/faceapi/face-api.js",
   "vendor/faceapi/face_landmark_68_model-weights_manifest.json", "vendor/faceapi/face_landmark_68_model.bin",
   "vendor/faceapi/tiny_face_detector_model-weights_manifest.json", "vendor/faceapi/tiny_face_detector_model.bin", "vendor/gifenc/gifenc.esm.js",
-  "vendor/jszip/jszip.min.js", "vendor/lamejs/lame.min.js", "vendor/qrcode/qrcode.js", "vendor/strokefonts/casual.js", "vendor/strokefonts/print.js",
+  "vendor/jszip/jszip.min.js", "vendor/lamejs/lame.min.js", "vendor/onnxruntime/ort-wasm-simd-threaded.mjs",
+  "vendor/onnxruntime/ort-wasm-simd-threaded.wasm", "vendor/onnxruntime/ort.wasm.min.mjs", "vendor/qrcode/qrcode.js", "vendor/strokefonts/casual.js", "vendor/strokefonts/print.js",
   "vendor/strokefonts/script.js", "vendor/three/addons/controls/OrbitControls.js", "vendor/three/addons/controls/TransformControls.js",
   "vendor/three/addons/environments/RoomEnvironment.js", "vendor/three/addons/exporters/GLTFExporter.js",
   "vendor/three/addons/exporters/OBJExporter.js", "vendor/three/addons/exporters/STLExporter.js", "vendor/three/addons/exporters/USDZExporter.js",
   "vendor/three/addons/geometries/TextGeometry.js", "vendor/three/addons/libs/fflate.module.js", "vendor/three/addons/loaders/FontLoader.js",
   "vendor/three/addons/loaders/GLTFLoader.js", "vendor/three/addons/loaders/OBJLoader.js", "vendor/three/addons/loaders/PLYLoader.js",
   "vendor/three/addons/loaders/STLLoader.js", "vendor/three/addons/utils/BufferGeometryUtils.js", "vendor/three/addons/utils/TextureUtils.js",
-  "vendor/three/build/three.module.js", "vendor/three/fonts/helvetiker_bold.typeface.json", "vendor/xapi/xapiwrapper.min.js"
+  "vendor/three/build/three.module.js", "vendor/three/fonts/helvetiker_bold.typeface.json", "vendor/u2netp/u2netp.onnx",
+  "vendor/xapi/xapiwrapper.min.js"
 ];
-/* The background remover comes from jsDelivr the first time it is used. Its address holds a version number, so a saved copy never goes stale. */
-const LIB = /^https:\/\/cdn\.jsdelivr\.net\/npm\//;
 const here = new URL("./", self.location).href, keep = async (req, res) => { if (res.ok && res.status === 200 || res.type === "opaque") await (await caches.open(CACHE)).put(req, res); };
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(PAGES.map(f => c.add(new Request(f, { cache: "no-cache" })))))); });
 self.addEventListener("activate", e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith("lll-offline-") && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener("fetch", e => {
   const r = e.request; if (r.method !== "GET" || r.headers.has("range")) return;
-  if (LIB.test(r.url)) return e.respondWith((async () => { const hit = await caches.match(r); if (hit) return hit; const res = await fetch(r); e.waitUntil(keep(r, res.clone()).catch(() => {})); return res; })());
   if (!r.url.startsWith(here)) return;
   e.respondWith((async () => {
     const old = () => caches.open(CACHE).then(c => c.match(r, { ignoreSearch: true }));

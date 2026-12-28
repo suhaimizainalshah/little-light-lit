@@ -1,6 +1,6 @@
 # Little Light Lit
 
-**Little Light Lit** is a set of free creative studios for photos, photo strips, designs, video, audio, animation, interactive lessons and courses, animations, zooming presentations, 360° media and 3D. Everything runs in your browser: there are no accounts, your files are never uploaded, and the studios work without internet once you have opened them (apart from the downloads noted below).
+**Little Light Lit** is a set of free creative studios for photos, photo strips, designs, video, audio, animation, interactive lessons and courses, animations, zooming presentations, 360° media and 3D. Everything runs in your browser: there are no accounts, your files are never uploaded, and the studios work without internet once you have opened them (YouTube lessons need a connection).
 
 ## The studios at a glance
 
@@ -247,7 +247,7 @@ Zooming, interactive presentations, like Prezi and Genially.
 ## Compatibility
 - **Browsers:** current versions of Chrome, Edge, Firefox and Safari, on computers, tablets and phones. Camera features need permission to use the camera.
 - **How to open it:** from a website (such as GitHub Pages) or a local web server. Several studios won’t start when their files are opened directly from the computer.
-- **Offline:** open the site once with internet and every studio page is kept on your device. Larger parts, such as fonts and 3D, are kept the first time a studio uses them. **Keep everything for offline** on the start screen saves all of them (about 8 MB). With internet, you always get the newest version. The browser may clear kept files if the device runs short of space. The exception is **AI background removal** in Photo and Design, which downloads its model (tens of MB) the first time.
+- **Offline:** open the site once with internet and every studio page is kept on your device. Larger parts, such as fonts and 3D, are kept the first time a studio uses them. **Keep everything for offline** on the start screen saves all of them (about 28 MB). With internet, you always get the newest version. The browser may clear kept files if the device runs short of space. **AI background removal** in Photo and Design loads its model (about 20 MB) from this site the first time, then works offline too.
 - **Install it:** browsers that support it can install Little Light Lit as an app from the address bar or the Share menu.
 - **Photos it opens:** JPG, PNG, WebP, GIF, BMP and AVIF. iPhone HEIC photos open in Safari; elsewhere, export them as JPEG first. Very large photos are reduced to 4096 pixels on the longest side.
 - **Video and audio:** what plays depends on the browser. iPhone HEVC videos may not play in Chrome on Windows; export them as H.264 MP4 first.
@@ -263,6 +263,7 @@ Zooming, interactive presentations, like Prezi and Genially.
 ## Honest limits
 - **Some exports record in real time:** in Animate, 360° and 3D, a 2-minute video takes about 2 minutes. The Video studio builds its file frame by frame where the browser supports it, and records in real time where it doesn’t.
 - **Remove vocals** cancels sound panned to the centre of a stereo mix; it isn’t the AI stem separation paid tools use.
+- **AI background removal** in Photo and Design uses a small model. It handles people, pets and single objects well. Thin gaps such as bicycle spokes, blurred fur and busy backgrounds can need tidying with the erase brush in Design.
 - **Photo booth background removal** compares colours rather than understanding the photo: it works best with a still camera, steady light and a background unlike your clothes.
 - **Passport rules differ by country and change:** check the official requirements, and print sheets at 100% size.
 - **3D text** supports English letters, numbers and common symbols.
@@ -281,9 +282,8 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 | @vladmandic/face-api, with its models | Passport photo checker and framing | MIT |
 | EMS pen fonts (Evil Mad Scientist Laboratories) | Handwriting in Animate | SIL Open Font License |
 | 21 typefaces via Fontsource | Fonts, bundled in `assets/fonts/` | SIL Open Font License 1.1 |
-| @imgly/background-removal | AI background removal in Photo and Design (loaded from jsDelivr; models from img.ly) | **AGPL 3.0** |
-
-**About the AGPL library:** while Little Light Lit uses `@imgly/background-removal`, the app as a whole must follow AGPL 3.0 terms, and commercial use needs img.ly’s commercial licence. It is under review for replacement with a permissively licensed, locally bundled alternative.
+| U2-Netp, by Xuebin Qin and others ([U-2-Net](https://github.com/xuebinqin/U-2-Net), ONNX file from [rembg](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)) | AI background removal in Photo and Design | Apache 2.0 |
+| ONNX Runtime Web 1.31.1 | Runs the background removal model on your device | MIT |
 
 ## Files
 - **Studio pages:** `index.html`, `photobooth.html`, `darkroom.html`, `design.html`, `video.html`, `audio.html`, `animate.html`, `lesson.html`, `course.html`, `motion.html`, `present.html`, `360.html` and `3d.html`.
@@ -293,7 +293,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 - **Libraries:** `vendor/`.
 
 ## Licence
-This repository is licensed under the MIT licence — see `LICENSE`. The bundled third-party libraries keep their own licences, listed above, and the note about the AGPL library above still applies: while Little Light Lit uses `@imgly/background-removal`, the app as a whole must follow AGPL 3.0 terms.
+This repository is licensed under the MIT licence — see `LICENSE`. The bundled third-party libraries keep their own licences, listed above.
 
 
 ## Tests
@@ -302,5 +302,7 @@ This repository is licensed under the MIT licence — see `LICENSE`. The bundled
 `python tests/test_project_import_xss.py`: lessons, student answers, answer codes, Animate projects and Design files made by someone else open safely, and normal files still open.
 
 `python tests/test_darkroom.py`: Darkroom film shelf previews and film looks (every stock renders differently, strength 0 returns the original), light leaks, heavy vignette, cross-process, toy camera blur, double exposure, sprocket frame and date stamp, full-size JPEG export, developing a roll of three as a ZIP, the 360 handoff, phone fit and accessibility.
+
+`python tests/test_cutout.py`: AI background removal in Photo and Design keeps the subject, clears the background, needs no other site and works offline.
 
 `python tests/test_offline.py`: the lists in `sw.js` are complete, every page opens without internet, and an update still arrives.

@@ -309,7 +309,7 @@ a.brand:hover{background:var(--soft)}
         <p class="note">You can also drop photos anywhere on this page, or paste one with Ctrl+V.</p>
         <nav class="studios" aria-label="More studios"><a href="video.html">Edit a video</a><a href="gif.html">Record your screen or make a GIF</a><a href="pdf.html">Turn photos into a PDF</a><a href="audio.html">Edit audio</a><a href="photobooth.html">Make a photo strip</a><a href="design.html">Design a post or poster</a><a href="animate.html">Make an animation</a><a href="lesson.html">Make a video lesson</a><a href="360.html">360° photos and videos</a><a href="3d.html">Make a 3D model</a></nav>
         <p class="privacy">Little Light Lit counts visits, downloads and shares as anonymous totals: no cookies, no names and nothing about your photos. Turn on Do Not Track or Global Privacy Control in your browser to opt out.</p>
-        <p class="privacy" id="offlineBox" hidden><span>Studios you open are kept for use without internet. To have all of them ready, save everything (about 8 MB).</span> <button class="btn" style="margin-top:.4rem">Keep everything for offline</button></p>
+        <p class="privacy" id="offlineBox" hidden><span>Studios you open are kept for use without internet. To have all of them ready, save everything (about 28 MB).</span> <button class="btn" style="margin-top:.4rem">Keep everything for offline</button></p>
       </section>
       <div class="wrap" id="wrap" hidden>
         <canvas id="view" aria-label="Your photo"></canvas>
@@ -622,7 +622,6 @@ async function showStats() {
 document.getElementById("statsClose").onclick = () => { document.getElementById("statsDlg").close(); history.replaceState(null, "", location.pathname); };
 addEventListener("hashchange", () => { if (location.hash === "#stats") showStats(); });
 if (location.hash === "#stats") setTimeout(showStats, 50);
-const BG_LIB = "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
 
 /* ---------- State ---------- */
 const freshAdj = () => ({ exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, vibrance: 0, warmth: 0, tint: 0, sharpen: 0, blur: 0, grain: 0, vignette: 0, border: 0, radius: 0, borderColor: "#ffffff" });
@@ -1097,7 +1096,7 @@ $$("#bgSwatches .sw[data-bg], #ppSwatches .sw[data-bg]").forEach(b => (b.onclick
 $("#bgCustom").addEventListener("input", e => { commitOnce(); S.bg = e.target.value; syncSwatches(); render(); });
 function syncSwatches() { $$(".sw[data-bg]").forEach(b => b.setAttribute("aria-pressed", (b.dataset.bg || null) === (S.bg ? S.bg.toUpperCase() : null) || (!b.dataset.bg && !S.bg))); }
 
-let bgBusy = false, bgLib = null;
+let bgBusy = false;
 async function removeBg() {
   if (bgBusy) return false; bgBusy = true;
   const btns = [$("#bgRemove"), $("#ppBg")]; btns.forEach(b => (b.disabled = true));
@@ -1106,24 +1105,14 @@ async function removeBg() {
   if (tool !== "background" && tool !== "passport") selectTool("background");
   toast("Removing background… the first time takes a little longer.", 4000);
   try {
-    bgLib = bgLib || await import(BG_LIB);
-    const blob = await new Promise(r => S.base.toBlob(r, "image/png"));
-    const out = await bgLib.removeBackground(blob, {
-      model: "isnet_fp16", output: { format: "image/png", quality: 1 },
-      progress: (key, cur, total) => {
-        const pct = total ? Math.round(cur / total * 100) : 0;
-        if (key.startsWith("fetch")) { msg.textContent = `Downloading the AI model (first time only) ${pct}%`; bar.style.width = Math.max(3, pct * .8) + "%"; }
-        else { msg.textContent = "Removing background…"; bar.style.width = "90%"; }
-      },
-    });
-    const bmp = await createImageBitmap(out), c = canvas(S.base.width, S.base.height);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const { cutout } = await import("./assets/cutout.js");
+    const c = await cutout(S.base, pct => { msg.textContent = pct < 100 ? `Loading the AI model (first time only) ${pct}%` : "Removing background…"; bar.style.width = Math.max(3, pct * .9) + "%"; });
     commit(); S.base = c; fitPreview(); render();
     bar.style.width = "100%"; msg.textContent = "Background removed. Pick a fill colour or keep it see-through.";
     aiSteps.add("background removal (on-device AI)"); toast("Background removed"); count("bgremove"); return true;
   } catch (err) {
     console.error(err);
-    msg.textContent = "Couldn’t remove the background. Check your internet connection (the AI model downloads once), then try again.";
+    msg.textContent = "Couldn’t remove the background. The first time needs an internet connection. Check it, then try again.";
     bar.style.width = "0"; return false;
   } finally { bgBusy = false; btns.forEach(b => (b.disabled = false)); setTimeout(() => { if (!bgBusy) busy.hidden = true; }, 6000); }
 }
