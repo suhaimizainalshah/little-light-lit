@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Little Light Lit Motion: interactive HTML5 animation</title>
 <meta name="description" content="Make interactive HTML5 animations with a keyframe timeline, scenes, symbols and click actions. Export a web page or an embed code. Free and private.">
-<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="icon" href="assets/logo.png" type="image/png"><link rel="manifest" href="manifest.webmanifest"><script src="assets/offline.js" defer></script>
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/littlelightlit.css">
 <style>
@@ -64,7 +64,7 @@ code.emb{display:block;white-space:pre-wrap;word-break:break-all;background:var(
   <aside class="insp" id="insp" aria-label="Inspector"></aside>
   <section class="tl" aria-label="Timeline">
     <div class="tlbar"><button class="btn mini" id="playBtn" aria-label="Play (Space)">▶ Play</button><button class="btn mini" id="keyBtn" title="Add a keyframe for the selected object at the playhead (K)">◆ Keyframe</button><b id="timeTxt">0.0 s</b><span class="hint" style="margin:0">Click the ruler to move the playhead. Drag a ◆ to change its time. Double-click a row to add a keyframe.</span></div>
-    <div class="tracks" id="tracks"></div>
+    <div class="tracks" id="tracks" tabindex="0" role="region" aria-label="Animation tracks"></div>
   </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

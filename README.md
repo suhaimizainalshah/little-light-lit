@@ -1,6 +1,6 @@
 # Little Light Lit
 
-**Little Light Lit** is a set of free creative studios for photos, photo strips, designs, video, audio, animation, interactive lessons and courses, animations, zooming presentations, 360° media and 3D. Everything runs in your browser: there are no accounts, your files are never uploaded, and the studios work offline once loaded (apart from the downloads noted below).
+**Little Light Lit** is a set of free creative studios for photos, photo strips, designs, video, audio, animation, interactive lessons and courses, animations, zooming presentations, 360° media and 3D. Everything runs in your browser: there are no accounts, your files are never uploaded, and the studios work without internet once you have opened them (apart from the downloads noted below).
 
 ## The studios at a glance
 
@@ -247,7 +247,8 @@ Zooming, interactive presentations, like Prezi and Genially.
 ## Compatibility
 - **Browsers:** current versions of Chrome, Edge, Firefox and Safari, on computers, tablets and phones. Camera features need permission to use the camera.
 - **How to open it:** from a website (such as GitHub Pages) or a local web server. Several studios won’t start when their files are opened directly from the computer.
-- **Offline:** everything works offline once loaded, except **AI background removal** in Photo and Design, which downloads its model (tens of MB) the first time.
+- **Offline:** open the site once with internet and every studio page is kept on your device. Larger parts, such as fonts and 3D, are kept the first time a studio uses them. **Keep everything for offline** on the start screen saves all of them (about 8 MB). With internet, you always get the newest version. The browser may clear kept files if the device runs short of space. The exception is **AI background removal** in Photo and Design, which downloads its model (tens of MB) the first time.
+- **Install it:** browsers that support it can install Little Light Lit as an app from the address bar or the Share menu.
 - **Photos it opens:** JPG, PNG, WebP, GIF, BMP and AVIF. iPhone HEIC photos open in Safari; elsewhere, export them as JPEG first. Very large photos are reduced to 4096 pixels on the longest side.
 - **Video and audio:** what plays depends on the browser. iPhone HEVC videos may not play in Chrome on Windows; export them as H.264 MP4 first.
 - **3D files:** GLB, glTF, OBJ, STL and PLY in; GLB, STL, OBJ and USDZ out.
@@ -260,7 +261,7 @@ Zooming, interactive presentations, like Prezi and Genially.
 - **Saved in your browser:** preferences, lesson drafts, saved Animate characters and the Design brand kit. Lesson drafts and characters can be removed in their studios.
 
 ## Honest limits
-- **Exports involving video or animation record in real time:** a 2-minute video takes about 2 minutes.
+- **Some exports record in real time:** in Animate, 360° and 3D, a 2-minute video takes about 2 minutes. The Video studio builds its file frame by frame where the browser supports it, and records in real time where it doesn’t.
 - **Remove vocals** cancels sound panned to the centre of a stereo mix; it isn’t the AI stem separation paid tools use.
 - **Photo booth background removal** compares colours rather than understanding the photo: it works best with a still camera, steady light and a background unlike your clothes.
 - **Passport rules differ by country and change:** check the official requirements, and print sheets at 100% size.
@@ -288,6 +289,7 @@ Bundled in `vendor/` unless noted, and loaded only when needed.
 - **Studio pages:** `index.html`, `photobooth.html`, `darkroom.html`, `design.html`, `video.html`, `audio.html`, `animate.html`, `lesson.html`, `course.html`, `motion.html`, `present.html`, `360.html` and `3d.html`.
 - **Players:** `assets/course-player.js`, `assets/motion-player.js` and `assets/present-player.js`, used in Preview and inside every export, so what you preview is what others see.
 - **Shared code, styles and fonts:** `assets/` (`littlelightlit-ux.js`, `nav.js`, `compact.js`, `labels.js`, `lesson-player.js`, `handoff360.js` (the on-device 360 photo handoff between the 360 and photo booth studios) and others, `littlelightlit.css` and the fonts).
+- **Offline:** `sw.js` (with the list of files to keep), `assets/offline.js` and `manifest.webmanifest`. When you add, rename or remove a file, update the lists in `sw.js`. `tests/test_offline.py` fails if they don’t match.
 - **Libraries:** `vendor/`.
 
 ## Licence
@@ -298,3 +300,5 @@ This repository is licensed under the MIT licence — see `LICENSE`. The bundled
 `pip install playwright pillow && python -m playwright install chromium && python tests/test_photos_to_pdf.py`: Photos to PDF with reordering, rotation, A4 and fit-to-photo pages, page order, phone fit and accessibility.
 
 `python tests/test_darkroom.py`: Darkroom film shelf previews and film looks (every stock renders differently, strength 0 returns the original), light leaks, heavy vignette, cross-process, toy camera blur, double exposure, sprocket frame and date stamp, full-size JPEG export, developing a roll of three as a ZIP, the 360 handoff, phone fit and accessibility.
+
+`python tests/test_offline.py`: the lists in `sw.js` are complete, every page opens without internet, and an update still arrives.

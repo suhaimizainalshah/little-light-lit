@@ -68,12 +68,12 @@
     });
     /* ---------- header actions: on narrow screens, secondary buttons move into "⋯" ---------- */
     const primary = [...top.querySelectorAll(":scope > .btn.primary, :scope > .primary")].pop();
-    const actMore = document.createElement("button"); actMore.type = "button"; actMore.className = `${top.querySelector(".ibtn") ? "ibtn" : "ib"} act-more`; actMore.setAttribute("aria-label", "More actions"); actMore.title = "More actions"; actMore.setAttribute("aria-haspopup", "true"); actMore.setAttribute("aria-expanded", "false");
+    const actMore = document.createElement("button"); actMore.type = "button"; actMore.className = `${top.querySelector(".ib") && !top.querySelector(".ibtn") ? "ib" : "ibtn"} act-more`; actMore.setAttribute("aria-label", "More actions"); actMore.title = "More actions"; actMore.setAttribute("aria-haspopup", "true"); actMore.setAttribute("aria-expanded", "false");
     actMore.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
     primary ? top.insertBefore(actMore, primary) : top.appendChild(actMore);
     const actMenu = document.createElement("div"); actMenu.className = "nav-menu"; actMenu.hidden = true; actMenu.setAttribute("role", "menu"); actMenu.setAttribute("aria-label", "More actions"); document.body.appendChild(actMenu);
     let actHidden = [];
-    const secondary = () => [...top.querySelectorAll(":scope > .ibtn, :scope > .ib")].filter(b => b !== actMore && !/undo|redo/i.test(b.id) && !b.hidden && !b.closest("[hidden]"));
+    const secondary = () => [...top.querySelectorAll(":scope > .ibtn, :scope > .ib, :scope > .btn")].filter(b => b !== actMore && b !== primary && !/undo|redo/i.test(b.id) && !b.hidden && !b.closest("[hidden]"));
     const label = b => b.getAttribute("aria-label") || b.title?.split(" (")[0] || b.textContent.trim();
     function layoutActions() {
       top.querySelectorAll("[data-act-hidden]").forEach(b => b.removeAttribute("data-act-hidden")); actMore.classList.remove("show"); actHidden = [];
