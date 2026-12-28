@@ -299,6 +299,8 @@ This repository is licensed under the MIT licence — see `LICENSE`. The bundled
 ## Tests
 `pip install playwright pillow && python -m playwright install chromium && python tests/test_photos_to_pdf.py`: Photos to PDF with reordering, rotation, A4 and fit-to-photo pages, page order, phone fit and accessibility.
 
+`python tests/test_project_import_xss.py`: lessons, student answers, answer codes, Animate projects and Design files made by someone else open safely, and normal files still open.
+
 `python tests/test_darkroom.py`: Darkroom film shelf previews and film looks (every stock renders differently, strength 0 returns the original), light leaks, heavy vignette, cross-process, toy camera blur, double exposure, sprocket frame and date stamp, full-size JPEG export, developing a roll of three as a ZIP, the 360 handoff, phone fit and accessibility.
 
 `python tests/test_offline.py`: the lists in `sw.js` are complete, every page opens without internet, and an update still arrives.
