@@ -350,7 +350,7 @@ cv.addEventListener("wheel", e => { const it = item(); if (!it) return; e.preven
 
 /* ---------- Side panel ---------- */
 const chip = (k, v, curv, label) => `<button class="chip" data-${k}="${v}" aria-pressed="${String(curv) === String(v)}">${label}</button>`;
-const slider = (id, label, v, min, max, step, unitTxt = "") => `<div class="slider"><label for="${id}">${label}</label><output>${v}${unitTxt}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}" data-unit="${unitTxt}"></div>`;
+const slider = (id, label, v, min, max, step, unitTxt = "") => `<div class="slider"><label for="${id}">${label}</label><output>${esc(v)}${unitTxt}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${esc(v)}" data-unit="${unitTxt}"></div>`;
 const swatches = (k, list, curv) => `<div class="swatches">${list.map((c, i) => `<button class="sw" style="background:${c}" data-${k}="${i}" aria-pressed="${curv === i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>`;
 const label = it => it.type === "text" ? `“${String(it.text).slice(0, 22)}”` : it.type === "char" ? "Character" : it.type === "prop" ? (A.PROPS[it.prop]?.[0] || "Prop") : it.type === "svg" ? "Illustration" : "Photo";
 const openSecs = new Set(["look", "face", "anim"]);
@@ -365,9 +365,9 @@ function renderPane() {
       <p class="note">Free illustration sets you can use: Open Peeps (hand-drawn people, free for any use), Humaaans and unDraw. Download as SVG, then import.</p>
       ${P.myChars.length ? `<div class="group"><span class="lbl">My characters</span><div class="mychars">${P.myChars.map((c, i) => `<button class="chip" data-mychar="${i}" title="Add ${esc(c.name)} to this scene">${esc(c.name)}</button>`).join("")}</div>
         <details class="manage"><summary>Manage my characters</summary>${P.myChars.map((c, i) => `<div class="row3"><span class="mc-name">${esc(c.name)}</span><button class="btn" data-myren="${i}" aria-label="Rename ${esc(c.name)}">Rename</button><button class="btn danger" data-mydel="${i}" aria-label="Delete ${esc(c.name)}">Delete</button></div>`).join("")}<p class="note">Saved in this browser only.</p></details></div>` : ""}
-      ${sc.items.length ? `<div class="group"><span class="lbl">In this scene, in drawing order</span><div class="items">${sc.items.map(i => `<button class="item" data-pick="${i.id}"><span>${esc(label(i))}</span><small>${(i.start || 0).toFixed(1)} s</small></button>`).join("")}</div></div>` : ""}
+      ${sc.items.length ? `<div class="group"><span class="lbl">In this scene, in drawing order</span><div class="items">${sc.items.map(i => `<button class="item" data-pick="${esc(i.id)}"><span>${esc(label(i))}</span><small>${(i.start || 0).toFixed(1)} s</small></button>`).join("")}</div></div>` : ""}
       ${sec("style", "Scene style", `<div class="chips">${chip("style", "whiteboard", sc.style, "Whiteboard drawing")}${chip("style", "cartoon", sc.style, "Cartoon")}</div><p class="note">Whiteboard scenes are sketched in line by a hand, then coloured in. Cartoon scenes animate in full colour.</p>`)}
-      ${sec("bg", "Background", `<div class="chips">${A.BGS.map(([v, l]) => chip("bg", v, sc.bg, l)).join("")}</div>${sc.bg === "plain" ? `<div class="field"><label for="sColor">Colour</label><input type="color" id="sColor" value="${sc.color}"></div>` : ""}`)}
+      ${sec("bg", "Background", `<div class="chips">${A.BGS.map(([v, l]) => chip("bg", v, sc.bg, l)).join("")}</div>${sc.bg === "plain" ? `<div class="field"><label for="sColor">Colour</label><input type="color" id="sColor" value="${esc(sc.color)}"></div>` : ""}`)}
       ${sec("timing", "Length and transition", `${slider("sDur", "Scene length", sc.dur, 2, 30, .5, " s")}<span class="lbl">Into the next scene</span><div class="chips">${TRANS.map(([v, l]) => chip("trans", v, P.scenes[cur + 1]?.trans || "fade", l)).join("")}</div>`)}
       ${sec("sound", "Music and voiceover", `<div class="row2"><button class="btn" data-act="music">${audio.music ? "Change music" : "Add music"}</button><button class="btn" data-act="voice">${audio.voice ? "Change voiceover" : "Add voiceover"}</button></div>${audio.music ? slider("mVol", `Music: ${esc(audio.music.name).slice(0, 24)}`, P.musicVol, 0, 100, 1, "%") : ""}${audio.voice ? slider("vVol", `Voice: ${esc(audio.voice.name).slice(0, 24)}`, P.voiceVol, 0, 150, 1, "%") : ""}<p class="note">Sound plays from the start of the whole video. Record a voiceover in Little Light Lit Audio, then add it here.</p>`)}
       ${sec("video", "Video settings", `<span class="lbl">Shape</span><div class="chips">${chip("aspect", "16:9", P.aspect, "Landscape 16:9")}${chip("aspect", "9:16", P.aspect, "Vertical 9:16")}${chip("aspect", "1:1", P.aspect, "Square")}</div><span class="lbl">Quality</span><div class="chips">${chip("quality", "fhd", P.quality || "fhd", "Full HD 1080p")}${chip("quality", "hd", P.quality || "fhd", "HD 720p, smaller")}</div>
@@ -383,11 +383,11 @@ function renderPane() {
       <div class="row2"><button class="btn" data-act="saveChar">Save to my characters</button><button class="btn" data-act="flip">Face the other way</button></div>`;
   } else if (it.type === "prop") {
     h = `<h2>Prop</h2><div class="propgrid">${Object.entries(A.PROPS).map(([k, v]) => `<button data-prop="${k}" aria-pressed="${it.prop === k}" title="${v[0]}" aria-label="${v[0]}"><canvas width="120" height="120" data-thumb="${k}"></canvas></button>`).join("")}</div>
-      <div class="field"><label for="pColor">Main colour</label><input type="color" id="pColor" value="${it.color || "#F6C744"}"></div>${common(it)}`;
+      <div class="field"><label for="pColor">Main colour</label><input type="color" id="pColor" value="${esc(it.color || "#F6C744")}"></div>${common(it)}`;
   } else if (it.type === "text") {
     h = `<h2>Text</h2><div class="field"><label for="tText">Words</label><textarea id="tText" rows="3">${esc(it.text)}</textarea></div>
       <span class="lbl">Written by the hand, stroke by stroke</span><div class="chips">${Object.keys(PEN).map(f => chip("font", f, it.font, f.replace("Pen: ", "Pen, "))).join("")}</div><span class="lbl">Filled lettering (revealed)</span><div class="chips">${Object.keys(FONTS).map(f => chip("font", f, it.font, f)).join("")}</div>
-      ${slider("tSize", "Size", it.size || 64, 20, 160, 2)}<div class="field"><label for="tColor">Colour</label><input type="color" id="tColor" value="${it.color || "#1B1F24"}"></div>${common(it)}`;
+      ${slider("tSize", "Size", it.size || 64, 20, 160, 2)}<div class="field"><label for="tColor">Colour</label><input type="color" id="tColor" value="${esc(it.color || "#1B1F24")}"></div>${common(it)}`;
   } else if (it.type === "svg") {
     h = `<h2>Illustration</h2><p class="hint">The hand traces every line of the drawing in order, then the colours fade in.</p>${common(it)}`;
   } else {
@@ -460,7 +460,7 @@ $("#audIn").onchange = () => { const f = $("#audIn").files[0]; if (f) setAudio($
 
 /* ---------- Scene strip ---------- */
 function renderScenes() {
-  const box = $("#scenes"); box.innerHTML = P.scenes.map((s, i) => `<button class="scard" data-scene="${i}" aria-current="${i === cur}" aria-label="Scene ${i + 1}"><canvas width="320" height="180"></canvas><span>Scene ${i + 1}<small>${s.dur} s</small></span></button>`).join("") + `<button class="addscene" id="addScene">+ Scene</button>`;
+  const box = $("#scenes"); box.innerHTML = P.scenes.map((s, i) => `<button class="scard" data-scene="${i}" aria-current="${i === cur}" aria-label="Scene ${i + 1}"><canvas width="320" height="180"></canvas><span>Scene ${i + 1}<small>${esc(s.dur)} s</small></span></button>`).join("") + `<button class="addscene" id="addScene">+ Scene</button>`;
   box.querySelectorAll(".scard").forEach(b => { const i = +b.dataset.scene, c = b.querySelector("canvas"), x = c.getContext("2d"); const k = 320 / cv.width; x.scale(k, 180 / cv.height); drawScene(x, P.scenes[i], P.scenes[i].dur); b.onclick = () => { if (playing) setPlay(false); cur = i; sel = null; T = P.scenes[i].dur; renderAll(); }; });
   $("#addScene").onclick = () => { commit(); P.scenes.splice(cur + 1, 0, newScene(scene().style)); cur++; sel = null; T = 0; renderAll(); };
 }
