@@ -8,7 +8,7 @@
 <meta name="description" content="Crop, resize, filter, add text, remove backgrounds and make passport photos. Free, and your photos never leave your device.">
 <meta name="theme-color" content="#F3F5F7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1A1D21" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="icon" href="assets/logo.png" type="image/png"><link rel="manifest" href="manifest.webmanifest"><script src="assets/offline.js" defer></script>
 <link rel="stylesheet" href="assets/fonts.css">
 <style>
 :root{
@@ -286,7 +286,7 @@ a.brand:hover{background:var(--soft)}
   </header>
 
   <div class="work">
-    <nav class="rail" role="tablist" aria-label="Tools">
+    <nav class="rail" role="tablist" aria-label="Tools" tabindex="0">
       <button class="tool" role="tab" data-tool="crop" aria-selected="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg>Crop</button>
       <button class="tool" role="tab" data-tool="adjust" aria-selected="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Adjust</button>
       <button class="tool" role="tab" data-tool="filters" aria-selected="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="10" r="5.5"/><circle cx="15" cy="10" r="5.5"/><circle cx="12" cy="15" r="5.5"/></svg>Filters</button>
@@ -309,6 +309,7 @@ a.brand:hover{background:var(--soft)}
         <p class="note">You can also drop photos anywhere on this page, or paste one with Ctrl+V.</p>
         <nav class="studios" aria-label="More studios"><a href="video.html">Edit a video</a><a href="gif.html">Record your screen or make a GIF</a><a href="pdf.html">Turn photos into a PDF</a><a href="audio.html">Edit audio</a><a href="photobooth.html">Make a photo strip</a><a href="design.html">Design a post or poster</a><a href="animate.html">Make an animation</a><a href="lesson.html">Make a video lesson</a><a href="360.html">360° photos and videos</a><a href="3d.html">Make a 3D model</a></nav>
         <p class="privacy">Little Light Lit counts visits, downloads and shares as anonymous totals: no cookies, no names and nothing about your photos. Turn on Do Not Track or Global Privacy Control in your browser to opt out.</p>
+        <p class="privacy" id="offlineBox" hidden><span>Studios you open are kept for use without internet. To have all of them ready, save everything (about 8 MB).</span> <button class="btn" style="margin-top:.4rem">Keep everything for offline</button></p>
       </section>
       <div class="wrap" id="wrap" hidden>
         <canvas id="view" aria-label="Your photo"></canvas>
@@ -826,7 +827,7 @@ async function loadFile(file) {
   hist = []; fut = []; selId = null; syncHistory();
   fileName = (file.name || "photo").replace(/\.[^.]+$/, "") || "photo";
   $("#empty").hidden = true; wrap.hidden = false;
-  $$(".tool").forEach(b => (b.disabled = false)); $("#exportBtn").disabled = false; $("#compareBtn").disabled = false;
+  $$(".tool").forEach(b => (b.disabled = false)); $(".rail").removeAttribute("tabindex"); $("#exportBtn").disabled = false; $("#compareBtn").disabled = false;
   fitPreview(); syncPanels(); render();
   selectTool(afterOpenTool || "adjust"); afterOpenTool = null;
   if (k < 1) toast(`Large photo reduced to ${c.width} × ${c.height} px for smooth editing.`);
@@ -845,7 +846,7 @@ function goHome() {
   Object.assign(S, { base: null, orig: null, adj: freshAdj(), filter: "none", intensity: 100, texts: [], bg: null });
   pv = null; hist = []; fut = []; selId = null; syncHistory(); ppDone.clear();
   wrap.hidden = true; $("#empty").hidden = false;
-  $$(".tool").forEach(b => (b.disabled = true)); $("#exportBtn").disabled = true; $("#compareBtn").disabled = true;
+  $$(".tool").forEach(b => (b.disabled = true)); $(".rail").tabIndex = 0; /* so the keyboard can scroll it on phones */ $("#exportBtn").disabled = true; $("#compareBtn").disabled = true;
   B.gen++; B.items = []; renderBatch(); showBatch(false);
   if (location.hash) history.replaceState(null, "", location.pathname);
   $("#emptyOpen").focus(); return true;

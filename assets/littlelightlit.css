@@ -1,7 +1,7 @@
 /* Booth shared design system: used by video.html, 360.html and 3d.html */
 :root{
   --paper:#F3F5F7; --panel:#FFFFFF; --ink:#1B1F24; --muted:#5A646E; --line:#DDE2E7; --soft:#EBEEF1;
-  --stage:#E2E6EA; --accent:#E0412B; --accent-hover:#C93520; --on-accent:#FFFFFF; --guide:#0F9DB0;
+  --stage:#E2E6EA; --accent:#DC3720; --accent-hover:#C93520; --on-accent:#FFFFFF; --guide:#0F9DB0;
   --track:#F6F8FA; --clip:#2B6CB0; --clip-text:#FFFFFF; --textclip:#B7791F; --audioclip:#2F855A;
   --ui:"Schibsted Grotesk","Segoe UI",system-ui,-apple-system,sans-serif;
   --r-s:8px; --r-m:12px; --side:320px;
